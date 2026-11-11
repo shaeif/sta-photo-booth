@@ -86,3 +86,42 @@ async fn startup_sets_up_expiry_after_retention_days() {
         vec![(true, String::new(), Some(30))]
     );
 }
+
+#[tokio::test]
+async fn restarting_leaves_exactly_one_index_and_one_rule() {
+    let mut app = TestApp::spawn_with(|cfg| cfg.retention_days = 30).await;
+
+    app.restart_with(|_| {}).await;
+    app.restart_with(|_| {}).await;
+
+    let ttl: Vec<_> = ttl_indexes(&app)
+        .await
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    assert_eq!(ttl, vec![Some(30 * DAY)]);
+    assert_eq!(
+        lifecycle_rules(&app).await,
+        vec![(true, String::new(), Some(30))]
+    );
+    let res = app.client.get(app.url("/api/health")).send().await.unwrap();
+    assert_eq!(res.status(), 200);
+}
+
+#[tokio::test]
+async fn changing_retention_days_and_restarting_updates_index_and_rule() {
+    let mut app = TestApp::spawn_with(|cfg| cfg.retention_days = 30).await;
+
+    app.restart_with(|cfg| cfg.retention_days = 7).await;
+
+    let ttl: Vec<_> = ttl_indexes(&app)
+        .await
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    assert_eq!(ttl, vec![Some(7 * DAY)]);
+    assert_eq!(
+        lifecycle_rules(&app).await,
+        vec![(true, String::new(), Some(7))]
+    );
+}
