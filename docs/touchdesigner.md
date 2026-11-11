@@ -43,7 +43,9 @@ and port.)
 
 A **single** `multipart/form-data` request containing everything for the session:
 
-- one text field `fullName` — the name you received in the render request;
+- one text field `fullName` — the name you received in the render request. It is
+  accepted but **ignored**: the name given at registration (the one in the render
+  request) is authoritative, so a different value here changes nothing;
 - one or more file parts (we use the part name `files`), each with a filename and a
   content type. Any file type is accepted. A part without a filename counts as a form
   field and is ignored, so make sure every file part has one.

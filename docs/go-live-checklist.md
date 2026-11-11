@@ -141,9 +141,30 @@ curl -s -o /dev/null -w '%{http_code}\n' $S/s/$U                                
 ```
 
 - [ ] All as stated.
-- [ ] From another VPN peer (e.g. the TouchDesigner machine), the backend answers on
-      the VPN address: `curl -s http://10.8.0.1:8080/api/health` → `{"status":"ok",…}`.
-      (Anyone on the VPN can reach the backend directly; the VPN is trusted by design.)
+- [ ] From the TouchDesigner machine, the backend answers on the VPN address:
+      `curl -s http://10.8.0.1:8080/api/health` → `{"status":"ok",…}`.
+
+**Known gap — the backend's VPN port bypasses Caddy.** The backend is published on
+`BACKEND_PUBLISH_ADDR:BACKEND_PUBLISH_PORT` (`10.8.0.1:8080`) so TouchDesigner can
+upload. Out of the box *any* VPN peer can reach that port and use every backend
+route directly — including `/api/kiosk/*` (register, cancel) and the upload — without
+going through Caddy's `KIOSK_IP` filter or its 16 KB body cap. Only TouchDesigner
+needs that port (Caddy talks to the backend over the internal compose network, not
+the VPN port), so restrict it to TouchDesigner's VPN IP:
+
+- [ ] A firewall rule on the server allows `10.8.0.1:8080` only from `10.8.0.20`
+      (TouchDesigner) and drops it for every other source. Docker-published ports skip
+      the host's `INPUT` chain (ufw/firewalld `INPUT` rules don't apply), so put the
+      rule in the `DOCKER-USER` chain, e.g.
+      `iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdst 10.8.0.1
+      --ctorigdstport 8080 ! -s 10.8.0.20 -j DROP` (match on the *original*
+      destination: Docker has already rewritten it to the container's address by
+      then). Make it persistent across reboots — or enforce the same in the VPN
+      server's peer ACLs.
+- [ ] Check: from another VPN peer (e.g. the iPad, or a laptop on the VPN)
+      `curl -s -m 5 -o /dev/null -w '%{http_code}\n' http://10.8.0.1:8080/api/health`
+      times out (`000`), while the same command from the TouchDesigner machine prints
+      `200`. The kiosk still works (it only uses Caddy).
 
 ## 6. Kiosk iPad setup
 
