@@ -1,8 +1,10 @@
 import { Component, type OnInit, computed, inject, input, signal } from '@angular/core';
 import { IonContent } from '@ionic/angular';
+import { firstValueFrom } from 'rxjs';
 
 import { type Preview, formatSize, previewFor } from './file-kind';
 import { type PublicFile, PublicApi, type ReadySession, fileUrl } from './public-api';
+import { WEB_SHARE, canShareFile } from './web-share';
 
 /**
  * What page 3 is showing. Ticket 06 adds `pending` (re-check every 5 s) and
@@ -19,7 +21,12 @@ export interface FileCard {
   /** Same file with `Content-Disposition: attachment`. */
   downloadUrl: string;
   size: string;
+  /** Whether to show Save/Share (the browser can put this file on its share sheet). */
+  canShare: boolean;
 }
+
+/** Where a card's Save/Share is: fetching the file, or waiting for a second tap. */
+export type ShareState = 'preparing' | 'tap-again' | 'failed';
 
 /** Page 3 (visitor's phone, public): greeting and one card per file. */
 @Component({
@@ -30,6 +37,7 @@ export interface FileCard {
 })
 export class DownloadPage implements OnInit {
   private readonly api = inject(PublicApi);
+  private readonly webShare = inject(WEB_SHARE);
 
   /** Session UUID from the route (`/s/:uuid`). */
   readonly uuid = input.required<string>();
@@ -45,10 +53,59 @@ export class DownloadPage implements OnInit {
       url: fileUrl(this.uuid(), file.name),
       downloadUrl: fileUrl(this.uuid(), file.name, { download: true }),
       size: formatSize(file.size),
+      canShare: canShareFile(this.webShare, file.name, file.contentType),
     }));
   });
 
+  /** Save/Share progress per file name (absent = idle). */
+  readonly shareStates = signal<Record<string, ShareState>>({});
+
+  /** Files already fetched for sharing, so a second tap shares immediately. */
+  private readonly fetched = new Map<string, File>();
+
   ngOnInit(): void {
     this.api.session(this.uuid()).subscribe((session) => this.view.set({ kind: 'ready', session }));
+  }
+
+  /**
+   * Fetches the file and opens the share sheet with it ("Save to Photos" on iOS).
+   *
+   * Browsers only allow `share()` shortly after a tap; if fetching a large file
+   * takes longer than that, the share is refused with `NotAllowedError`. The
+   * file is then kept and the visitor is asked to tap again, which shares
+   * straight away.
+   */
+  async share(card: FileCard): Promise<void> {
+    const { name, contentType } = card.file;
+    if (!this.webShare || this.shareStates()[name] === 'preparing') return;
+
+    let file = this.fetched.get(name);
+    if (!file) {
+      this.setShareState(name, 'preparing');
+      try {
+        const blob = await firstValueFrom(this.api.fileBlob(this.uuid(), name));
+        file = new File([blob], name, { type: contentType });
+        this.fetched.set(name, file);
+      } catch {
+        this.setShareState(name, 'failed');
+        return;
+      }
+    }
+
+    try {
+      await this.webShare.share({ files: [file] });
+      this.setShareState(name, undefined);
+    } catch (err) {
+      const reason = (err as { name?: string } | null)?.name;
+      // AbortError: the visitor closed the share sheet — nothing to report.
+      this.setShareState(name, reason === 'NotAllowedError' ? 'tap-again' : undefined);
+    }
+  }
+
+  private setShareState(name: string, state: ShareState | undefined): void {
+    this.shareStates.update((states) => {
+      const { [name]: _previous, ...rest } = states;
+      return state ? { ...rest, [name]: state } : rest;
+    });
   }
 }

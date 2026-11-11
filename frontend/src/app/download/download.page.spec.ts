@@ -7,6 +7,8 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from '../app.routes';
 
+import { WEB_SHARE, type WebShare } from './web-share';
+
 const UUID = '3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c';
 const SESSION_URL = `/public/sessions/${UUID}`;
 const FILES_URL = `/public/sessions/${UUID}/files`;
@@ -44,6 +46,12 @@ describe('Page 3 — download page, ready', () => {
   }
 
   afterEach(() => http.verify());
+
+  /** Lets the Save/Share work (promises) finish and re-renders. */
+  async function settle(): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve));
+    harness.detectChanges();
+  }
 
   const screen = () => harness.routeNativeElement as HTMLElement;
   const text = () => screen().textContent!.replace(/\s+/g, ' ');
@@ -120,6 +128,71 @@ describe('Page 3 — download page, ready', () => {
       `${FILES_URL}/clip.mp4?download=1`,
       `${FILES_URL}/render%20data.tar.gz?download=1`,
     ]);
+  });
+
+  describe('Save/Share', () => {
+    /** A browser whose Web Share API can (or can't) share files. */
+    function browserSharing(canShareFiles: boolean) {
+      const share = vi.fn<WebShare['share']>().mockResolvedValue(undefined);
+      const webShare: WebShare = {
+        canShare: (data) => (data?.files?.length ? canShareFiles : true),
+        share,
+      };
+      return { share, provider: { provide: WEB_SHARE, useValue: webShare } };
+    }
+
+    it('is hidden when the browser has no Web Share API', async () => {
+      await open([{ provide: WEB_SHARE, useValue: null }]);
+      answer();
+
+      for (const card of cards()) expect(button(card, 'Save/Share')).toBeUndefined();
+    });
+
+    it('is hidden when the browser can share links but not files', async () => {
+      await open([browserSharing(false).provider]);
+      answer();
+
+      for (const card of cards()) expect(button(card, 'Save/Share')).toBeUndefined();
+    });
+
+    it('shares the file itself through the share sheet when the browser can share files', async () => {
+      const { share, provider } = browserSharing(true);
+      await open([provider]);
+      answer();
+      for (const card of cards()) expect(button(card, 'Save/Share')).toBeDefined();
+
+      button(cards()[1], 'Save/Share')!.click();
+      http
+        .expectOne({ method: 'GET', url: `${FILES_URL}/clip.mp4` })
+        .flush(new Blob(['video bytes'], { type: 'video/mp4' }));
+      await settle();
+
+      expect(share).toHaveBeenCalledTimes(1);
+      const [file] = share.mock.calls[0][0]!.files!;
+      expect(file.name).toBe('clip.mp4');
+      expect(file.type).toBe('video/mp4');
+      expect(await file.text()).toBe('video bytes');
+    });
+
+    it('asks for a second tap when the browser refuses to share after a slow download', async () => {
+      const { share, provider } = browserSharing(true);
+      // Safari only allows share() shortly after a tap; fetching a big video can outlast that.
+      share.mockRejectedValueOnce(new DOMException('needs a tap', 'NotAllowedError'));
+      await open([provider]);
+      answer();
+      const card = () => cards()[1];
+
+      button(card(), 'Save/Share')!.click();
+      http.expectOne(`${FILES_URL}/clip.mp4`).flush(new Blob(['video bytes'], { type: 'video/mp4' }));
+      await settle();
+      expect(card().textContent).toContain('tap Save/Share again');
+
+      button(card(), 'Save/Share')!.click(); // no second download
+      await settle();
+      expect(share).toHaveBeenCalledTimes(2);
+      expect(share.mock.calls[1][0]!.files![0].name).toBe('clip.mp4');
+      expect(card().textContent).not.toContain('tap Save/Share again');
+    });
   });
 
   it('has no "download all" or ZIP option', async () => {
