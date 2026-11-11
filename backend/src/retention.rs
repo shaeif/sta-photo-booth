@@ -130,7 +130,7 @@ async fn ensure_lifecycle_rule(s3: &aws_sdk_s3::Client, bucket: &str, days: u32)
         Err(err) if err.code() == Some("NoSuchLifecycleConfiguration") => Vec::new(),
         Err(err) => return Err(err.into()),
     };
-    if rules.iter().any(|rule| *rule == ours) {
+    if rules.contains(&ours) {
         return Ok(());
     }
     rules.retain(|rule| rule.id() != Some(LIFECYCLE_RULE_ID));
