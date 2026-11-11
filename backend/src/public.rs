@@ -66,6 +66,8 @@ pub struct FileQuery {
 /// to play videos inline: it probes with `bytes=0-1` and refuses to play a
 /// video served without 206 responses. `?download=1` adds
 /// `Content-Disposition: attachment` so browsers save instead of display.
+/// Every response carries `X-Content-Type-Options: nosniff`; types that could
+/// run script on our origin are always attachments (see [`can_run_script`]).
 pub async fn file(
     State(state): State<AppState>,
     Path((raw_uuid, name)): Path<(String, String)>,
@@ -110,7 +112,8 @@ pub async fn file(
 
     let mut response = Response::builder()
         .header(header::CONTENT_TYPE, &file.content_type)
-        .header(header::ACCEPT_RANGES, "bytes");
+        .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
     if let Some(length) = object.content_length() {
         response = response.header(header::CONTENT_LENGTH, length);
     }
@@ -119,8 +122,12 @@ pub async fn file(
             .status(StatusCode::PARTIAL_CONTENT)
             .header(header::CONTENT_RANGE, content_range);
     }
-    if query.download.as_deref() == Some("1") {
+    let active = can_run_script(&file.content_type);
+    if active || query.download.as_deref() == Some("1") {
         response = response.header(header::CONTENT_DISPOSITION, attachment(&file.name));
+    }
+    if active {
+        response = response.header(header::CONTENT_SECURITY_POLICY, "sandbox");
     }
 
     let body = futures_util::stream::unfold(object.body, |mut body| async move {
@@ -132,6 +139,30 @@ pub async fn file(
 }
 
 const UNKNOWN_FILE: &str = "unknown file";
+
+/// Whether a browser opening a file of this (uploader-supplied) content type
+/// could run script on our origin: HTML, XML in any flavour (SVG, XHTML, XSL,
+/// `+xml`), JavaScript, or anything that isn't even a `type/subtype`. Such
+/// files are always served as attachments, inside a CSP sandbox.
+fn can_run_script(content_type: &str) -> bool {
+    let essence = content_type
+        .split(';')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let Some((kind, subtype)) = essence.split_once('/') else {
+        return true;
+    };
+    kind.is_empty()
+        || subtype.is_empty()
+        || subtype == "html"
+        || subtype.contains("xml")
+        || subtype.contains("xsl")
+        || subtype.contains("javascript")
+        || subtype.contains("ecmascript")
+        || matches!(subtype, "x-shockwave-flash" | "vnd.wap.wmlscript")
+}
 
 /// `bytes=a-b`, `bytes=a-` or `bytes=-n`. Multi-range requests are answered
 /// with the whole file (allowed by RFC 9110), as S3 doesn't support them.

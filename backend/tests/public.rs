@@ -305,3 +305,72 @@ async fn unknown_and_pending_sessions_get_the_same_404_on_both_routes() {
         assert_eq!(snapshot(get(&app, &path).await).await, reference, "{path}");
     }
 }
+
+#[tokio::test]
+async fn every_file_response_forbids_content_sniffing() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+
+    for path in ["portrait.png", "clip.mp4", "render%20data.tar.gz?download=1"] {
+        let res = get(&app, &format!("/public/sessions/{UUID}/files/{path}")).await;
+        assert_eq!(res.status(), 200, "{path}");
+        assert_eq!(header(&res, "x-content-type-options"), "nosniff", "{path}");
+    }
+}
+
+#[tokio::test]
+async fn files_that_could_run_script_on_our_origin_are_only_ever_downloaded() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+    let active = [
+        ("page.html", "text/html"),
+        ("page2.html", "Text/HTML; charset=utf-8"),
+        ("page.xhtml", "application/xhtml+xml"),
+        ("drawing.svg", "image/svg+xml"),
+        ("data.xml", "application/xml"),
+        ("feed.xml", "application/atom+xml"),
+        ("script.js", "application/javascript"),
+        ("script2.js", "text/javascript"),
+        ("style.xsl", "text/xsl"),
+    ];
+    let form = active
+        .iter()
+        .fold(Form::new(), |form, (file_name, content_type)| {
+            form.part(
+                "files",
+                part(b"<script>alert(1)</script>".to_vec(), file_name, content_type),
+            )
+        });
+    let res = app
+        .client
+        .post(app.url(&format!("/sessions/{UUID}/files")))
+        .multipart(form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+
+    for (file_name, _) in active {
+        let res = get(&app, &format!("/public/sessions/{UUID}/files/{file_name}")).await;
+        assert_eq!(res.status(), 200, "{file_name}");
+        assert_eq!(
+            header(&res, CONTENT_DISPOSITION),
+            format!("attachment; filename=\"{file_name}\"; filename*=UTF-8''{file_name}"),
+            "{file_name}"
+        );
+        assert_eq!(header(&res, "content-security-policy"), "sandbox", "{file_name}");
+        assert_eq!(header(&res, "x-content-type-options"), "nosniff", "{file_name}");
+    }
+}
+
+#[tokio::test]
+async fn passive_media_still_shows_inline_without_a_sandbox() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+
+    for path in ["portrait.png", "clip.mp4"] {
+        let res = get(&app, &format!("/public/sessions/{UUID}/files/{path}")).await;
+        assert_eq!(header(&res, CONTENT_DISPOSITION), "", "{path}");
+        assert_eq!(header(&res, "content-security-policy"), "", "{path}");
+    }
+}
