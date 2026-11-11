@@ -1,4 +1,5 @@
 {
   "/api": { "target": "http://localhost:18000", "secure": false },
-  "/public": { "target": "http://localhost:18000", "secure": false }
+  "/public": { "target": "http://localhost:18000", "secure": false },
+  "/td": { "target": "http://localhost:18980", "secure": false, "pathRewrite": { "^/td": "" } }
 }
