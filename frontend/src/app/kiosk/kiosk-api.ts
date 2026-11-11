@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { type Observable, map } from 'rxjs';
 
 export type SessionStatus = 'pending' | 'ready' | 'cancelled';
 
@@ -17,5 +17,14 @@ export class KioskApi {
 
   registerSession(uuid: string, fullName: string): Observable<RegisteredSession> {
     return this.http.post<RegisteredSession>('/api/kiosk/sessions', { uuid, fullName });
+  }
+
+  /**
+   * Render request: asks TouchDesigner to produce media for a registered session.
+   * Same origin via Caddy (`/td/render` → `TD_BASE_URL` + `/render`), which replies 202.
+   */
+  requestRender(uuid: string, fullName: string): Observable<void> {
+    // Read the reply as text: TouchDesigner's 202 body (if any) need not be JSON.
+    return this.http.post('/td/render', { uuid, fullName }, { responseType: 'text' }).pipe(map(() => undefined));
   }
 }

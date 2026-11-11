@@ -82,7 +82,7 @@ describe('Page 1 — name entry', () => {
     expect(screen().querySelector('.error')).toBeNull();
   });
 
-  it('registers a new session with a fresh UUID v4 and the trimmed name, then shows the loading screen', async () => {
+  it('registers a new session, then sends the render request, then shows the loading screen', async () => {
     typeName('  Anne-Marie O’Neil ');
     continueButton().click();
     harness.detectChanges();
@@ -92,8 +92,17 @@ describe('Page 1 — name entry', () => {
     expect(uuid).toMatch(UUID_V4);
     expect(fullName).toBe('Anne-Marie O’Neil');
     expect(continueButton().disabled).toBe(true); // no double submit while waiting
+    http.expectNone('/td/render'); // backend strictly before TouchDesigner
 
     req.flush({ uuid, fullName, status: 'pending' }, { status: 201, statusText: 'Created' });
+
+    const render = http.expectOne({ method: 'POST', url: '/td/render' });
+    expect(render.request.body).toEqual({ uuid, fullName: 'Anne-Marie O’Neil' });
+    await harness.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/'); // still on page 1 until TouchDesigner accepts
+    expect(continueButton().disabled).toBe(true);
+
+    render.flush(null, { status: 202, statusText: 'Accepted' });
     await harness.fixture.whenStable();
     harness.detectChanges();
 
@@ -123,8 +132,52 @@ describe('Page 1 — name entry', () => {
       expect(screen().textContent).toContain('Something went wrong, please try again');
       expect(nameField().value).toBe('سارة أحمد');
       expect(continueButton().disabled).toBe(false); // can retry
+      http.expectNone('/td/render'); // no render request when registration failed
     }));
   }
+
+  for (const [label, status] of [
+    ['a server error', 500],
+    ['a bad gateway (TouchDesigner unreachable via Caddy)', 502],
+    ['a network failure', 0],
+  ] as const) {
+    it(`shows "Something went wrong" on page 1 and keeps the name when the render request fails with ${label}`, fakeAsync(() => {
+      typeName('Sara Ahmed');
+      continueButton().click();
+      harness.detectChanges();
+
+      const reg = http.expectOne('/api/kiosk/sessions');
+      const { uuid } = reg.request.body as { uuid: string };
+      reg.flush({ uuid, fullName: 'Sara Ahmed', status: 'pending' }, { status: 201, statusText: 'Created' });
+
+      const render = http.expectOne({ method: 'POST', url: '/td/render' });
+      if (status === 0) render.error(new ProgressEvent('error'));
+      else render.flush(null, { status, statusText: 'Error' });
+      tick();
+      harness.detectChanges();
+
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(screen().textContent).toContain('Something went wrong, please try again');
+      expect(nameField().value).toBe('Sara Ahmed');
+      expect(continueButton().disabled).toBe(false); // can retry
+    }));
+  }
+
+  it('starts a brand-new session when retrying after a failed render request', fakeAsync(() => {
+    typeName('Sara');
+    continueButton().click();
+    const first = http.expectOne('/api/kiosk/sessions');
+    const firstUuid = (first.request.body as { uuid: string }).uuid;
+    first.flush({ uuid: firstUuid, fullName: 'Sara', status: 'pending' }, { status: 201, statusText: 'Created' });
+    http.expectOne('/td/render').flush(null, { status: 500, statusText: 'Error' });
+    tick();
+    harness.detectChanges();
+
+    continueButton().click();
+    const second = http.expectOne('/api/kiosk/sessions');
+    expect((second.request.body as { uuid: string }).uuid).not.toBe(firstUuid);
+    http.expectNone('/td/render');
+  }));
 
   it('clears the error message once the visitor edits the name or retries', fakeAsync(() => {
     typeName('Sara');
