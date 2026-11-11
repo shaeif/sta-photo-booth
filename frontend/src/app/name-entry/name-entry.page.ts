@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonContent } from '@ionic/angular';
+import { switchMap } from 'rxjs';
 
 import { KioskApi } from '../kiosk/kiosk-api';
 import { newUuidV4 } from '../kiosk/uuid';
@@ -42,16 +43,21 @@ export class NameEntryPage {
     const uuid = newUuidV4();
     this.submitting.set(true);
     this.failed.set(false);
-    this.api.registerSession(uuid, check.name).subscribe({
-      next: () => {
-        this.submitting.set(false);
-        void this.router.navigate(['/waiting', uuid]);
-      },
-      // Any failure (network, 4xx, 5xx): stay on page 1 with the name kept so the visitor can retry.
-      error: () => {
-        this.submitting.set(false);
-        this.failed.set(true);
-      },
-    });
+    // Registration strictly first; the render request is only sent once it succeeded.
+    this.api
+      .registerSession(uuid, check.name)
+      .pipe(switchMap(() => this.api.requestRender(uuid, check.name)))
+      .subscribe({
+        next: () => {
+          this.submitting.set(false);
+          void this.router.navigate(['/waiting', uuid]);
+        },
+        // Any failure of either call (network, 4xx, 5xx): stay on page 1 with the name kept so the
+        // visitor can retry. After a failed render the orphan pending session is left to expire.
+        error: () => {
+          this.submitting.set(false);
+          this.failed.set(true);
+        },
+      });
   }
 }
