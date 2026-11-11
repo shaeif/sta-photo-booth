@@ -10,8 +10,7 @@ export const FULL_NAME_MAX_CHARS = 60;
 const ALLOWED = /^[\p{L}\p{M} '’-]+$/u;
 
 export type FullNameCheck =
-  | { valid: true; name: string }
-  | { valid: false; problem: 'empty' | 'tooLong' | 'disallowed' };
+  { valid: true; name: string } | { valid: false; problem: 'empty' | 'tooLong' | 'disallowed' };
 
 export function checkFullName(raw: string): FullNameCheck {
   const name = raw.trim();
