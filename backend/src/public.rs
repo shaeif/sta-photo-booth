@@ -176,10 +176,12 @@ enum Visible {
 /// expired, malformed UUID, `cancelled`, or any future status) is
 /// [`hidden`], so the public routes never reveal which UUIDs exist.
 async fn find_visible(state: &AppState, raw_uuid: &str) -> Result<Visible, ApiError> {
-    let session = sessions::find(state, raw_uuid).await.map_err(|err| match err {
-        ApiError::NotFound(_) => hidden(),
-        other => other,
-    })?;
+    let session = sessions::find(state, raw_uuid)
+        .await
+        .map_err(|err| match err {
+            ApiError::NotFound(_) => hidden(),
+            other => other,
+        })?;
     match session.get_str("status") {
         Ok("pending") => Ok(Visible::Pending),
         Ok("ready") => Ok(Visible::Ready(session)),

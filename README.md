@@ -47,6 +47,11 @@ Each card has **Download** (`/public/sessions/{uuid}/files/{name}?download=1`, w
 (fetches the file and opens the share sheet; if the browser refuses because the tap is too
 long ago, it asks for a second tap, which shares the already-fetched file). File responses
 support single byte ranges (206 / 416), which iOS Safari needs for inline video.
+While the session is `pending` the API answers only `{status: "pending"}` (no name, no
+files) and the page shows "Your files are still being created…", re-checking every 5 s
+until the files appear. Unknown, expired, malformed and (later) cancelled UUIDs get one
+identical 404 on both public routes (`hidden()` in `backend/src/public.rs`), and the page
+shows "This link has expired or doesn't exist".
 
 **Retention:** visitor data is deleted automatically after `RETENTION_DAYS` (default 30).
 At every startup the backend ensures the MinIO bucket exists, a MongoDB TTL index on
