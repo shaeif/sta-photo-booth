@@ -1,5 +1,6 @@
 import type { Routes } from '@angular/router';
 
+import { DownloadPage } from './download/download.page';
 import { NameEntryPage } from './name-entry/name-entry.page';
 import { WaitingPage } from './waiting/waiting.page';
 
@@ -8,5 +9,7 @@ import { WaitingPage } from './waiting/waiting.page';
 export const routes: Routes = [
   { path: '', component: NameEntryPage, pathMatch: 'full' },
   { path: 'waiting/:uuid', component: WaitingPage },
+  // Page 3: the visitor's download page, opened from the QR code (public).
+  { path: 's/:uuid', component: DownloadPage },
   { path: '**', redirectTo: '' },
 ];

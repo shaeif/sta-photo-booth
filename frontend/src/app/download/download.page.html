@@ -1,0 +1,10 @@
+<ion-content>
+  <main class="page">
+    @let v = view();
+    @if (v.kind === 'ready') {
+      <h1 class="greeting">Hi {{ v.session.fullName }}, here are your files</h1>
+    } @else {
+      <div class="spinner" role="progressbar" aria-label="Loading"></div>
+    }
+  </main>
+</ion-content>
