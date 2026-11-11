@@ -24,8 +24,9 @@
 	log
 
 	# KIOSK_IP: the iPad's address as Caddy sees it (one IP or CIDR; several may be
-	# given separated by spaces). An empty KIOSK_IP is a config error, so Caddy
-	# refuses to start rather than opening or closing the kiosk silently.
+	# given separated by spaces; `private_ranges` is a dev-only shorthand). An empty
+	# KIOSK_IP matches nobody, so the kiosk routes fail closed (docker-compose.yml
+	# also refuses to start without it).
 	@outsider not remote_ip {$KIOSK_IP}
 
 	# Static files of the app (scripts, styles, assets): public, page 3 needs them.

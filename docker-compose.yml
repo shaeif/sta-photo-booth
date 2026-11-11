@@ -11,12 +11,14 @@ services:
     depends_on: [backend]
     environment:
       SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-${SITE_DOMAIN}}
-      KIOSK_IP: ${KIOSK_IP}
+      # Only this address may use pages 1-2, /api/* and /td/* (see Caddyfile).
+      KIOSK_IP: ${KIOSK_IP:?set KIOSK_IP to the kiosk iPad's address (see .env.example)}
       # /td/* is forwarded here (render requests); scheme://host:port only, no path.
       TD_BASE_URL: ${TD_BASE_URL}
     ports:
       - "${CADDY_HTTP_PORT:-80}:80"
       - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_HTTPS_PORT:-443}:443/udp" # HTTP/3
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -42,9 +44,11 @@ services:
       S3_SECRET_KEY: ${S3_SECRET_KEY}
       S3_BUCKET: ${S3_BUCKET:-sta-files}
     ports:
-      # TouchDesigner uploads directly to the backend over the VPN.
+      # TouchDesigner uploads directly to the backend over the VPN: publish it only on
+      # the server's VPN interface address (BACKEND_PUBLISH_ADDR), never on 0.0.0.0.
       - "${BACKEND_PUBLISH_ADDR:-127.0.0.1}:${BACKEND_PUBLISH_PORT:-8080}:8080"
 
+  # MongoDB and MinIO are internal to the Compose network: no host ports.
   mongodb:
     image: mongo:7
     restart: unless-stopped
