@@ -1,13 +1,10 @@
 import type { Routes } from '@angular/router';
 
+import { NameEntryPage } from './name-entry/name-entry.page';
+
+// Kiosk pages are loaded eagerly: the app is tiny, and it lets component tests
+// drive navigation with fakeAsync (lazy imports resolve outside the fake clock).
 export const routes: Routes = [
-  {
-    path: 'home',
-    loadComponent: () => import('./home/home.page').then((m) => m.HomePage),
-  },
-  {
-    path: '',
-    redirectTo: 'home',
-    pathMatch: 'full',
-  },
+  { path: '', component: NameEntryPage, pathMatch: 'full' },
+  { path: '**', redirectTo: '' },
 ];

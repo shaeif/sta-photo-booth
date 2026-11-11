@@ -1,0 +1,59 @@
+.kiosk {
+  box-sizing: border-box;
+  min-height: 100%;
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 48px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 32px;
+}
+
+label {
+  font-size: clamp(32px, 5vw, 56px);
+  font-weight: 700;
+  text-align: center;
+}
+
+input {
+  font-size: clamp(28px, 4vw, 44px);
+  padding: 20px 24px;
+  border: 3px solid var(--ion-color-medium);
+  border-radius: 16px;
+  background: var(--ion-background-color, #fff);
+  color: var(--ion-text-color, #000);
+  text-align: center;
+  width: 100%;
+  box-sizing: border-box;
+
+  &:focus {
+    outline: none;
+    border-color: var(--ion-color-primary);
+  }
+}
+
+button {
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 700;
+  padding: 24px;
+  border: none;
+  border-radius: 16px;
+  background: var(--ion-color-primary);
+  color: var(--ion-color-primary-contrast);
+  min-height: 96px;
+
+  &:disabled {
+    opacity: 0.4;
+  }
+}
+
+.message {
+  font-size: clamp(20px, 2.5vw, 28px);
+  text-align: center;
+  margin: 0;
+}
+
+.error {
+  color: var(--ion-color-danger);
+}
