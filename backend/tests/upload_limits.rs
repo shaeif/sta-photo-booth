@@ -208,13 +208,12 @@ async fn a_duplicate_upload_queued_behind_a_successful_one_is_409_and_leaves_its
     // The first upload stores its portrait, then keeps streaming its clip
     // until `finish` fires.
     let (finish, finished) = tokio::sync::oneshot::channel::<()>();
-    let clip = futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(
-        vec![b'c'; 64 * 1024],
-    ))])
-    .chain(futures_util::stream::once(async move {
-        let _ = finished.await;
-        Ok(Bytes::from(vec![b'c'; 1000]))
-    }));
+    let clip =
+        futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(vec![b'c'; 64 * 1024]))])
+            .chain(futures_util::stream::once(async move {
+                let _ = finished.await;
+                Ok(Bytes::from(vec![b'c'; 1000]))
+            }));
     let first = Form::new()
         .text("fullName", "Sara Ahmed")
         .part("files", file(vec![b'p'; 1000], "portrait.png"))

@@ -311,7 +311,11 @@ async fn every_file_response_forbids_content_sniffing() {
     let app = TestApp::spawn().await;
     ready_session(&app).await;
 
-    for path in ["portrait.png", "clip.mp4", "render%20data.tar.gz?download=1"] {
+    for path in [
+        "portrait.png",
+        "clip.mp4",
+        "render%20data.tar.gz?download=1",
+    ] {
         let res = get(&app, &format!("/public/sessions/{UUID}/files/{path}")).await;
         assert_eq!(res.status(), 200, "{path}");
         assert_eq!(header(&res, "x-content-type-options"), "nosniff", "{path}");
@@ -338,7 +342,11 @@ async fn files_that_could_run_script_on_our_origin_are_only_ever_downloaded() {
         .fold(Form::new(), |form, (file_name, content_type)| {
             form.part(
                 "files",
-                part(b"<script>alert(1)</script>".to_vec(), file_name, content_type),
+                part(
+                    b"<script>alert(1)</script>".to_vec(),
+                    file_name,
+                    content_type,
+                ),
             )
         });
     let res = app
@@ -358,8 +366,16 @@ async fn files_that_could_run_script_on_our_origin_are_only_ever_downloaded() {
             format!("attachment; filename=\"{file_name}\"; filename*=UTF-8''{file_name}"),
             "{file_name}"
         );
-        assert_eq!(header(&res, "content-security-policy"), "sandbox", "{file_name}");
-        assert_eq!(header(&res, "x-content-type-options"), "nosniff", "{file_name}");
+        assert_eq!(
+            header(&res, "content-security-policy"),
+            "sandbox",
+            "{file_name}"
+        );
+        assert_eq!(
+            header(&res, "x-content-type-options"),
+            "nosniff",
+            "{file_name}"
+        );
     }
 }
 
