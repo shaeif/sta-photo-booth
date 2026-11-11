@@ -31,6 +31,35 @@
   margin: 0;
 }
 
+.qr {
+  // Large and high-contrast so phones focus on it quickly; always dark-on-white,
+  // even in dark mode, because many QR readers can't decode inverted codes.
+  width: min(60vh, 70vw, 520px);
+  height: auto;
+  aspect-ratio: 1;
+  border-radius: 16px;
+
+  .background {
+    fill: #fff;
+  }
+
+  .dark {
+    fill: #000;
+  }
+}
+
+.done {
+  font-size: clamp(28px, 4vw, 44px);
+  font-weight: 700;
+  padding: 24px 64px;
+  border: none;
+  border-radius: 16px;
+  background: var(--ion-color-primary);
+  color: var(--ion-color-primary-contrast);
+  min-height: 96px;
+  min-width: 320px;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

@@ -19,6 +19,11 @@ export class KioskApi {
     return this.http.post<RegisteredSession>('/api/kiosk/sessions', { uuid, fullName });
   }
 
+  /** Page 2 polls this until the session is `ready`. */
+  sessionStatus(uuid: string): Observable<{ uuid: string; status: SessionStatus }> {
+    return this.http.get<{ uuid: string; status: SessionStatus }>(`/api/kiosk/sessions/${uuid}`);
+  }
+
   /**
    * Render request: asks TouchDesigner to produce media for a registered session.
    * Same origin via Caddy (`/td/render` → `TD_BASE_URL` + `/render`), which replies 202.
