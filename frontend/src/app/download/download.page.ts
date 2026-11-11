@@ -1,16 +1,24 @@
-import { Component, type OnInit, computed, inject, input, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Component, DestroyRef, type OnInit, computed, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IonContent } from '@ionic/angular';
-import { firstValueFrom } from 'rxjs';
+import { catchError, firstValueFrom, map, of, repeat, retry, takeWhile, throwError } from 'rxjs';
 
 import { type Preview, formatSize, previewFor } from './file-kind';
 import { type PublicFile, PublicApi, type ReadySession, fileUrl } from './public-api';
 import { WEB_SHARE, canShareFile } from './web-share';
 
-/**
- * What page 3 is showing. Ticket 06 adds `pending` (re-check every 5 s) and
- * `not-found` (expired or unknown link) alongside these.
- */
-export type DownloadView = { kind: 'loading' } | { kind: 'ready'; session: ReadySession };
+/** What page 3 is showing. */
+export type DownloadView =
+  | { kind: 'loading' }
+  | { kind: 'ready'; session: ReadySession }
+  /** Files still being created; re-checked every {@link RECHECK_MS}. */
+  | { kind: 'pending' }
+  /** Unknown, expired or cancelled: the backend's 404. */
+  | { kind: 'not-found' };
+
+/** How often a pending session is fetched again. */
+export const RECHECK_MS = 5_000;
 
 /** Everything one file card needs. */
 export interface FileCard {
@@ -38,6 +46,7 @@ export type ShareState = 'preparing' | 'tap-again' | 'failed';
 export class DownloadPage implements OnInit {
   private readonly api = inject(PublicApi);
   private readonly webShare = inject(WEB_SHARE);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Session UUID from the route (`/s/:uuid`). */
   readonly uuid = input.required<string>();
@@ -63,8 +72,27 @@ export class DownloadPage implements OnInit {
   /** Files already fetched for sharing, so a second tap shares immediately. */
   private readonly fetched = new Map<string, File>();
 
+  /**
+   * Fetches the session; while it's `pending`, fetches it again every 5 s
+   * until it's ready or gone. Stops when the visitor leaves the page.
+   */
   ngOnInit(): void {
-    this.api.session(this.uuid()).subscribe((session) => this.view.set({ kind: 'ready', session }));
+    this.api
+      .session(this.uuid())
+      .pipe(
+        map((session): DownloadView => (session.status === 'ready' ? { kind: 'ready', session } : { kind: 'pending' })),
+        catchError((err: unknown) =>
+          err instanceof HttpErrorResponse && err.status === 404
+            ? of<DownloadView>({ kind: 'not-found' })
+            : throwError(() => err),
+        ),
+        // Network hiccup or server error: try again on the same schedule.
+        retry({ delay: RECHECK_MS }),
+        repeat({ delay: RECHECK_MS }),
+        takeWhile((view) => view.kind === 'pending', true),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((view) => this.view.set(view));
   }
 
   /**

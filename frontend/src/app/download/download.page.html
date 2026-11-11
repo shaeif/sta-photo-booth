@@ -44,6 +44,11 @@
       </li>
       }
     </ul>
+    } @else if (v.kind === 'pending') {
+    <div class="spinner" aria-hidden="true"></div>
+    <p class="message" role="status">Your files are still being created…</p>
+    } @else if (v.kind === 'not-found') {
+    <p class="message">This link has expired or doesn't exist</p>
     } @else {
     <div class="spinner" role="progressbar" aria-label="Loading"></div>
     }

@@ -8,20 +8,28 @@ export interface PublicFile {
   size: number;
 }
 
-/** `GET /public/sessions/{uuid}` for a `ready` session (ticket 06 adds `pending`). */
+/** `GET /public/sessions/{uuid}` for a `ready` session. */
 export interface ReadySession {
   fullName: string;
   status: 'ready';
   files: PublicFile[];
 }
 
+/** `GET /public/sessions/{uuid}` while files are being created: no name, no files. */
+export interface PendingSession {
+  status: 'pending';
+}
+
+/** Unknown, expired and cancelled sessions are a 404 instead. */
+export type PublicSession = ReadySession | PendingSession;
+
 /** Read-only calls made by the download page (`/public/*`, open to everyone via Caddy). */
 @Injectable({ providedIn: 'root' })
 export class PublicApi {
   private readonly http = inject(HttpClient);
 
-  session(uuid: string): Observable<ReadySession> {
-    return this.http.get<ReadySession>(`/public/sessions/${encodeURIComponent(uuid)}`);
+  session(uuid: string): Observable<PublicSession> {
+    return this.http.get<PublicSession>(`/public/sessions/${encodeURIComponent(uuid)}`);
   }
 
   /** The file itself, e.g. to hand it to the share sheet. */

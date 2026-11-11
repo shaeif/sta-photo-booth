@@ -203,3 +203,113 @@ describe('Page 3 — download page, ready', () => {
     expect(screen().querySelectorAll('a[href*="download=1"]')).toHaveLength(3);
   });
 });
+
+// Re-checks are driven by Vitest's fake clock (see page 2's spec for why not `fakeAsync`).
+describe('Page 3 — download page, not ready', () => {
+  let harness: RouterTestingHarness;
+  let http: HttpTestingController;
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes, withComponentInputBinding())],
+    });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create(`/s/${UUID}`);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  const text = () => (harness.routeNativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+
+  function notFound(): void {
+    http
+      .expectOne({ method: 'GET', url: SESSION_URL })
+      .flush({ error: 'unknown session' }, { status: 404, statusText: 'Not Found' });
+    harness.detectChanges();
+  }
+
+  it('says the link has expired or does not exist when the session is unknown', () => {
+    notFound();
+
+    expect(text()).toContain("This link has expired or doesn't exist");
+  });
+
+  function pending(): void {
+    http.expectOne({ method: 'GET', url: SESSION_URL }).flush({ status: 'pending' });
+    harness.detectChanges();
+  }
+
+  it('says the files are still being created while the session is pending', () => {
+    pending();
+
+    expect(text()).toContain('Your files are still being created…');
+  });
+
+  it('re-checks every 5 seconds while pending', async () => {
+    pending();
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    http.expectNone(SESSION_URL);
+    await vi.advanceTimersByTimeAsync(1);
+    pending();
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    http.expectNone(SESSION_URL);
+    await vi.advanceTimersByTimeAsync(1);
+    pending();
+
+    expect(text()).toContain('Your files are still being created…');
+  });
+
+  it('shows the files once they are ready, and stops re-checking', async () => {
+    pending();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    http.expectOne({ method: 'GET', url: SESSION_URL }).flush(READY);
+    harness.detectChanges();
+
+    expect(text()).not.toContain('still being created');
+    expect(text()).toContain('Hi Sara Ahmed, here are your files');
+    expect((harness.routeNativeElement as HTMLElement).querySelectorAll('.file-card')).toHaveLength(3);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    http.expectNone(SESSION_URL);
+  });
+
+  it('says the link has expired if the session disappears while waiting', async () => {
+    pending();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    notFound();
+
+    expect(text()).toContain("This link has expired or doesn't exist");
+    await vi.advanceTimersByTimeAsync(60_000);
+    http.expectNone(SESSION_URL);
+  });
+
+  it('keeps trying after a failed check instead of giving up', async () => {
+    pending();
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    http.expectOne(SESSION_URL).error(new ProgressEvent('error'));
+    harness.detectChanges();
+    expect(text()).toContain('Your files are still being created…');
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    http.expectOne(SESSION_URL).flush(READY);
+    harness.detectChanges();
+    expect(text()).toContain('Hi Sara Ahmed, here are your files');
+  });
+
+  it('stops re-checking when the visitor leaves the page', async () => {
+    pending();
+
+    await harness.navigateByUrl('/');
+    await vi.advanceTimersByTimeAsync(60_000);
+    http.expectNone(SESSION_URL);
+  });
+});

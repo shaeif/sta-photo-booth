@@ -121,6 +121,19 @@ img.preview {
   }
 }
 
+// Pending and not-found: one centred line of text.
+.message {
+  margin: 30vh auto 0;
+  max-width: 28ch;
+  text-align: center;
+  font-size: clamp(20px, 5vw, 26px);
+  line-height: 1.35;
+}
+
+.spinner + .message {
+  margin-top: 24px;
+}
+
 .spinner {
   width: 48px;
   height: 48px;
