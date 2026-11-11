@@ -1,4 +1,5 @@
 pub mod config;
+mod full_name;
 mod health;
 mod sessions;
 mod storage;
@@ -23,6 +24,7 @@ pub(crate) struct AppState {
 pub async fn build_app(config: Config) -> Result<Router> {
     let mongo = mongodb::Client::with_uri_str(&config.mongo_uri).await?;
     let db = mongo.database(&config.mongo_db);
+    sessions::ensure_indexes(&db).await?;
 
     let s3 = storage::client(&config);
     storage::ensure_bucket(&s3, &config.s3_bucket).await?;

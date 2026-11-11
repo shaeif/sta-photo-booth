@@ -3612,6 +3612,7 @@ dependencies = [
  "aws-sdk-s3",
  "axum",
  "mongodb",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
@@ -3619,6 +3620,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
