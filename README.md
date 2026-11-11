@@ -8,6 +8,7 @@ Spec: `.scratch/sta-photo-booth/spec.md`.
 - `Caddyfile`, `docker-compose.yml` — the whole stack
 - `dev/fake-touchdesigner/` — dev-only stand-in for TouchDesigner (Compose profile `dev`)
 - `docs/touchdesigner.md` — hand-off note for the TouchDesigner developer (render + upload contracts)
+- `docs/go-live-checklist.md` — manual production checks (curl, HTTPS, iPad Guided Access / Home Screen, real-phone checks)
 
 ## Run the stack
 
@@ -76,9 +77,26 @@ bucket) expiring objects after that many days. This is idempotent; changing
 Expiry is not instant: MongoDB's TTL monitor runs about once a minute and MinIO's scanner
 applies lifecycle rules in the background.
 
-Production: clear `COMPOSE_PROFILES`, set `TD_BASE_URL` to the real TouchDesigner, set `SITE_DOMAIN`, leave `CADDY_SITE_ADDRESS` unset (Caddy then gets a
-Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
-`CADDY_HTTPS_PORT=443`.
+## Access rules and production
+
+Caddy is the only internet-facing service and is deny-by-default: `/public/*`, `/s/*`
+(page 3) and the app's static files are open to everyone; everything else — pages 1–2
+(`/`, `/waiting/*`, any other path), `/api/*` (incl. `/api/kiosk/*`) and `/td/*` —
+answers **403** unless the request comes from `KIOSK_IP`. Kiosk request bodies are capped
+at 16 KB. The app's JavaScript stays public because page 3 shares the bundle with pages
+1–2; the kiosk API and render routes are the real protection (details in
+`docs/go-live-checklist.md`). The example `.env` sets `KIOSK_IP=private_ranges`
+(**dev only**) so a laptop can use the kiosk; set a single IP there to try the filter.
+
+Production: start from `.env.production.example` (no Compose profiles, so no fake
+TouchDesigner; `CADDY_SITE_ADDRESS` unset, so Caddy serves `SITE_DOMAIN` with automatic
+Let's Encrypt HTTPS on ports 80/443; backend published only on `BACKEND_PUBLISH_ADDR`,
+the server's VPN address; MongoDB and MinIO publish no ports), replace the placeholders,
+then follow `docs/go-live-checklist.md`.
+
+Dev-only HTTPS without a domain: `CADDY_SITE_ADDRESS=localhost` makes Caddy serve HTTPS
+from its internal CA (root cert at `/data/caddy/pki/authorities/local/root.crt` in the
+caddy container).
 
 ## Tests
 
@@ -87,6 +105,8 @@ Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
 | Seam A — backend HTTP API against real MongoDB + MinIO containers | `cd backend && cargo test` | Docker |
 | Seam B — web app components with faked HTTP and clock | `cd frontend && npm test` | Node 22.22+ (`npm ci` first) |
 | Fake TouchDesigner contract (dev tool) | `cd dev/fake-touchdesigner && npm test` | Node 22 (no deps) |
+| Caddy access rules against a running stack (real requests) | `dev/verify-caddy.sh <base-url> outsider` (client is not `KIOSK_IP`) / `... kiosk` (client is `KIOSK_IP`); `CURL_OPTS` for extra curl flags | running stack, curl |
+| Production Compose config (no containers started) | `dev/check-compose-prod.sh [env-file]` (default `.env.production.example`) | Docker Compose, jq |
 
 ## Local development without Docker for the app
 
