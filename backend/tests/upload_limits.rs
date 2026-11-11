@@ -201,6 +201,78 @@ async fn file_names_are_sanitised_and_made_unique_within_the_session() {
 }
 
 #[tokio::test]
+async fn a_duplicate_upload_queued_behind_a_successful_one_is_409_and_leaves_its_files_alone() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+
+    // The first upload stores its portrait, then keeps streaming its clip
+    // until `finish` fires.
+    let (finish, finished) = tokio::sync::oneshot::channel::<()>();
+    let clip = futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(
+        vec![b'c'; 64 * 1024],
+    ))])
+    .chain(futures_util::stream::once(async move {
+        let _ = finished.await;
+        Ok(Bytes::from(vec![b'c'; 1000]))
+    }));
+    let first = Form::new()
+        .text("fullName", "Sara Ahmed")
+        .part("files", file(vec![b'p'; 1000], "portrait.png"))
+        .part(
+            "files",
+            Part::stream(Body::wrap_stream(clip)).file_name("clip.mp4"),
+        );
+    let first = tokio::spawn(upload_owned(&app, first));
+
+    let portrait = format!("{UUID}/portrait.png");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while !app.stored_keys(UUID).await.contains(&portrait) {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "portrait never stored"
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // A retry with the same file names arrives while the first is in flight
+    // (the session is still pending), and queues behind it.
+    let second = Form::new()
+        .text("fullName", "Sara Ahmed")
+        .part("files", file(vec![b'X'; 500], "portrait.png"))
+        .part("files", file(vec![b'X'; 500], "clip.mp4"));
+    let second = tokio::spawn(upload_owned(&app, second));
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    finish.send(()).unwrap();
+    assert_eq!(first.await.unwrap(), 200);
+    assert_eq!(second.await.unwrap(), 409);
+
+    assert_eq!(session_status(&app, UUID).await, "ready");
+    assert_eq!(
+        app.stored_keys(UUID).await,
+        [format!("{UUID}/clip.mp4"), format!("{UUID}/portrait.png")]
+    );
+    let portrait = app
+        .client
+        .get(app.url(&format!("/public/sessions/{UUID}/files/portrait.png")))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(portrait.status(), 200);
+    assert_eq!(portrait.bytes().await.unwrap().as_ref(), &[b'p'; 1000][..]);
+}
+
+/// [`upload`] as a `'static` future (for `tokio::spawn`), returning the status.
+fn upload_owned(app: &TestApp, form: Form) -> impl Future<Output = u16> + 'static {
+    let request = app
+        .client
+        .post(app.url(&format!("/sessions/{UUID}/files")))
+        .multipart(form)
+        .send();
+    async move { request.await.unwrap().status().as_u16() }
+}
+
+#[tokio::test]
 async fn a_client_disconnect_mid_upload_leaves_nothing_stored_and_a_retry_succeeds() {
     let app = TestApp::spawn().await;
     register(&app, UUID).await;

@@ -84,12 +84,21 @@ pub async fn upload(
 
 /// One upload at a time per session: a retry waits until a failed attempt has
 /// finished deleting its objects (which have the same keys as the retry's).
+///
+/// The session is checked to be `pending` again once the lock is held, before
+/// anything is written: an attempt that queued behind one which then
+/// succeeded must not overwrite (or, on its 409, delete) the ready session's
+/// objects. Only the lock holder can make a session `ready`, so an attempt
+/// that saw `pending` under the lock never touches a ready session's files.
 async fn store_or_clean_up(
     state: AppState,
     uuid: String,
     multipart: Multipart,
 ) -> Result<Vec<StoredFile>, ApiError> {
     let _lock = state.upload_locks.lock(&uuid).await;
+    if sessions::find(&state, &uuid).await?.get_str("status") != Ok("pending") {
+        return Err(not_pending());
+    }
     let mut keys = Vec::new();
     let result = store_and_mark_ready(&state, &uuid, multipart, &mut keys).await;
     if result.is_err() {
