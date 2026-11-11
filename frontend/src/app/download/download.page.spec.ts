@@ -54,4 +54,52 @@ describe('Page 3 — download page, ready', () => {
 
     expect(text()).toContain('Hi Sara Ahmed, here are your files');
   });
+
+  const cards = () => [...screen().querySelectorAll<HTMLElement>('.file-card')];
+
+  it('previews displayable images and MP4/WebM videos inline, and shows an icon, name and size otherwise', async () => {
+    await open();
+    answer({
+      ...READY,
+      files: [
+        { name: 'portrait.png', contentType: 'image/png', size: 524_288 },
+        { name: 'photo.jpg', contentType: 'image/jpeg', size: 2_000 },
+        { name: 'clip.mp4', contentType: 'video/mp4', size: 12_582_912 },
+        { name: 'loop.webm', contentType: 'video/webm', size: 900 },
+        { name: 'render data.tar.gz', contentType: 'application/gzip', size: 1_572_864 },
+        { name: 'scan.tiff', contentType: 'image/tiff', size: 3_221_225_472 },
+        { name: 'take.mov', contentType: 'video/quicktime', size: 512 },
+      ],
+    });
+
+    const [png, jpg, mp4, webm, tarball, tiff, mov] = cards();
+    expect(cards()).toHaveLength(7);
+
+    expect(png.querySelector('img')!.getAttribute('src')).toBe(`${FILES_URL}/portrait.png`);
+    expect(jpg.querySelector('img')!.getAttribute('src')).toBe(`${FILES_URL}/photo.jpg`);
+    for (const [card, name] of [
+      [mp4, 'clip.mp4'],
+      [webm, 'loop.webm'],
+    ] as const) {
+      const video = card.querySelector('video')!;
+      expect(video.getAttribute('src')).toMatch(new RegExp(`^${FILES_URL}/${name.replace('.', '\\.')}(#|$)`));
+      expect(video.hasAttribute('controls')).toBe(true);
+      expect(video.hasAttribute('playsinline')).toBe(true); // inline on iOS, not fullscreen
+    }
+    for (const card of [png, jpg, mp4, webm]) {
+      expect(card.querySelector('.file-icon')).toBeNull();
+    }
+
+    const iconCards: [HTMLElement, string, string][] = [
+      [tarball, 'render data.tar.gz', '1.5 MB'],
+      [tiff, 'scan.tiff', '3 GB'],
+      [mov, 'take.mov', '512 B'],
+    ];
+    for (const [card, name, size] of iconCards) {
+      expect(card.querySelector('img, video')).toBeNull();
+      expect(card.querySelector('.file-icon')).not.toBeNull();
+      expect(card.textContent).toContain(name);
+      expect(card.textContent).toContain(size);
+    }
+  });
 });
