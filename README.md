@@ -31,6 +31,14 @@ uploads a PNG, an H.264 MP4 and a `.tar.gz` for that session to the backend, so 
 whole flow can be demoed without the installation (`docker compose logs fake-touchdesigner`
 shows each render and upload result).
 
+Page 2 polls `GET /api/kiosk/sessions/{uuid}` every 2 s until the upload has made the
+session `ready`, then shows a QR code for `{origin}/s/{uuid}`, where `{origin}` is the
+origin the kiosk loaded the app from — `https://{SITE_DOMAIN}` in production, since Caddy
+serves the kiosk and the download page from the same site. Done, or 60 s without
+interaction, returns to page 1. The upload endpoint (`POST /sessions/{uuid}/files`,
+see `docs/touchdesigner.md`) streams each file part into MinIO in 8 MiB parts, so file
+size doesn't drive memory use.
+
 Production: clear `COMPOSE_PROFILES`, set `TD_BASE_URL` to the real TouchDesigner, set `SITE_DOMAIN`, leave `CADDY_SITE_ADDRESS` unset (Caddy then gets a
 Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
 `CADDY_HTTPS_PORT=443`.

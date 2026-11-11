@@ -4,15 +4,15 @@
 
 **Blocked by:** 02 (Visitor registers a session)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Upload streams files into MinIO keyed by session UUID and records `{name, contentType, size}` per file
-- [ ] Session transitions `pending` → `ready` only after the whole upload is stored; `readyAt` set
-- [ ] Upload for an unknown session → 404; upload when session is not `pending` (e.g. second upload) → 409
-- [ ] `GET /api/kiosk/sessions/{uuid}` → `{uuid, status}`; 404 if unknown
-- [ ] Page 2 polls every 2 s indefinitely while `pending`
-- [ ] On `ready`, page 2 shows the QR code encoding the correct URL plus instruction text and a Done button
-- [ ] Done, or 60 s without interaction, returns to a cleared page 1
-- [ ] With the fake TouchDesigner (if 03 is done), the full flow page 1 → QR works end to end
-- [ ] Seam A tests: register → upload → `ready`, unknown 404, second upload 409, a large file uploads without excessive memory use
-- [ ] Seam B tests (fake clock): 2 s polling, QR appears with correct URL, Done and 60 s reset
+- [x] Upload streams files into MinIO keyed by session UUID and records `{name, contentType, size}` per file
+- [x] Session transitions `pending` → `ready` only after the whole upload is stored; `readyAt` set
+- [x] Upload for an unknown session → 404; upload when session is not `pending` (e.g. second upload) → 409
+- [x] `GET /api/kiosk/sessions/{uuid}` → `{uuid, status}`; 404 if unknown
+- [x] Page 2 polls every 2 s indefinitely while `pending`
+- [x] On `ready`, page 2 shows the QR code encoding the correct URL plus instruction text and a Done button
+- [x] Done, or 60 s without interaction, returns to a cleared page 1
+- [x] With the fake TouchDesigner (if 03 is done), the full flow page 1 → QR works end to end
+- [x] Seam A tests: register → upload → `ready`, unknown 404, second upload 409, a large file uploads without excessive memory use
+- [x] Seam B tests (fake clock): 2 s polling, QR appears with correct URL, Done and 60 s reset
