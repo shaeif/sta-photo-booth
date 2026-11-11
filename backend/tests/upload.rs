@@ -50,7 +50,10 @@ fn file(bytes: &'static [u8], name: &str, content_type: &str) -> Part {
 fn sample_form() -> Form {
     Form::new()
         .text("fullName", "Sara Ahmed")
-        .part("files", file(b"\x89PNG fake image", "portrait.png", "image/png"))
+        .part(
+            "files",
+            file(b"\x89PNG fake image", "portrait.png", "image/png"),
+        )
         .part("files", file(b"fake mp4 bytes...", "clip.mp4", "video/mp4"))
         .part(
             "files",

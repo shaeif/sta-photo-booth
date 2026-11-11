@@ -43,7 +43,7 @@ impl TestApp {
             .await
             .expect("minio port");
 
-        let mut config = Config {
+        let config = Config {
             bind_addr: "127.0.0.1:0".parse().unwrap(),
             site_domain: "sta.test".into(),
             td_base_url: "http://127.0.0.1:1".into(),
@@ -58,24 +58,59 @@ impl TestApp {
             max_session_files: 50,
             retention_days: 30,
         };
-        tweak(&mut config);
 
-        let app = sta_backend::build_app(config.clone())
-            .await
-            .expect("build app");
-        let listener = tokio::net::TcpListener::bind(config.bind_addr)
-            .await
-            .unwrap();
-        let addr = listener.local_addr().unwrap();
-        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
-
-        TestApp {
-            base_url: format!("http://{addr}"),
+        let mut app = TestApp {
+            base_url: String::new(),
             client: reqwest::Client::new(),
             config,
             _mongo: mongo,
             _minio: minio,
-        }
+        };
+        app.restart_with(tweak).await;
+        app
+    }
+
+    /// Runs backend startup again against the same MongoDB and MinIO (as a
+    /// container restart would), optionally with changed config, and serves
+    /// the new app. The previous server keeps running but is no longer used.
+    pub async fn restart_with(&mut self, tweak: impl FnOnce(&mut Config)) {
+        tweak(&mut self.config);
+        let app = sta_backend::build_app(self.config.clone())
+            .await
+            .expect("build app");
+        let listener = tokio::net::TcpListener::bind(self.config.bind_addr)
+            .await
+            .unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        self.base_url = format!("http://{addr}");
+    }
+
+    /// Direct MongoDB handle for admin queries (e.g. listing indexes).
+    pub async fn mongo_db(&self) -> mongodb::Database {
+        mongodb::Client::with_uri_str(&self.config.mongo_uri)
+            .await
+            .expect("mongo client")
+            .database(&self.config.mongo_db)
+    }
+
+    /// Direct S3 client for MinIO admin queries (e.g. bucket lifecycle).
+    pub fn s3(&self) -> aws_sdk_s3::Client {
+        use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region};
+        let conf = aws_sdk_s3::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .endpoint_url(&self.config.s3_endpoint)
+            .region(Region::new(self.config.s3_region.clone()))
+            .credentials_provider(Credentials::new(
+                &self.config.s3_access_key,
+                &self.config.s3_secret_key,
+                None,
+                None,
+                "sta-test",
+            ))
+            .force_path_style(true)
+            .build();
+        aws_sdk_s3::Client::from_conf(conf)
     }
 
     pub fn url(&self, path: &str) -> String {

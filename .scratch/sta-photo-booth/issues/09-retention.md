@@ -4,9 +4,9 @@
 
 **Blocked by:** 04 (Upload → ready → QR code)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Startup creates the bucket (if missing), the TTL index on session creation time, and the lifecycle expiry rule
-- [ ] Running startup twice leaves exactly one index and one rule
-- [ ] Changing `RETENTION_DAYS` and restarting updates both
-- [ ] Seam A tests verify the index and rule via MongoDB/MinIO admin queries (the one allowed peek, since expiry can't be fast-forwarded)
+- [x] Startup creates the bucket (if missing), the TTL index on session creation time, and the lifecycle expiry rule
+- [x] Running startup twice leaves exactly one index and one rule
+- [x] Changing `RETENTION_DAYS` and restarting updates both
+- [x] Seam A tests verify the index and rule via MongoDB/MinIO admin queries (the one allowed peek, since expiry can't be fast-forwarded)
