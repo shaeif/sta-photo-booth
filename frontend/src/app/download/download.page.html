@@ -25,6 +25,9 @@
               <p class="name">{{ card.file.name }}</p>
               <p class="size">{{ card.size }}</p>
             </div>
+            <div class="actions">
+              <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
+            </div>
           </li>
         }
       </ul>

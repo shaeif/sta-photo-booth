@@ -16,6 +16,8 @@ export interface FileCard {
   preview: Preview;
   /** Inline URL, for previews. */
   url: string;
+  /** Same file with `Content-Disposition: attachment`. */
+  downloadUrl: string;
   size: string;
 }
 
@@ -41,6 +43,7 @@ export class DownloadPage implements OnInit {
       file,
       preview: previewFor(file.contentType),
       url: fileUrl(this.uuid(), file.name),
+      downloadUrl: fileUrl(this.uuid(), file.name, { download: true }),
       size: formatSize(file.size),
     }));
   });

@@ -102,4 +102,31 @@ describe('Page 3 — download page, ready', () => {
       expect(card.textContent).toContain(size);
     }
   });
+
+  const button = (card: HTMLElement, label: string) =>
+    [...card.querySelectorAll<HTMLElement>('a, button')].find((b) => b.textContent?.trim() === label);
+
+  it('offers a Download link per file that asks the backend for an attachment', async () => {
+    await open();
+    answer();
+
+    const hrefs = cards().map((card) => {
+      const link = button(card, 'Download') as HTMLAnchorElement;
+      expect(link.hasAttribute('download')).toBe(true);
+      return link.getAttribute('href');
+    });
+    expect(hrefs).toEqual([
+      `${FILES_URL}/portrait.png?download=1`,
+      `${FILES_URL}/clip.mp4?download=1`,
+      `${FILES_URL}/render%20data.tar.gz?download=1`,
+    ]);
+  });
+
+  it('has no "download all" or ZIP option', async () => {
+    await open();
+    answer();
+
+    expect(text()).not.toMatch(/download all|zip/i);
+    expect(screen().querySelectorAll('a[href*="download=1"]')).toHaveLength(3);
+  });
 });
