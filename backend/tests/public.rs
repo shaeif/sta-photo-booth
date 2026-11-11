@@ -255,3 +255,53 @@ async fn files_are_served_under_their_stored_names_not_the_uploaded_ones() {
         assert!(res.bytes().await.unwrap() == bytes, "{name}");
     }
 }
+
+async fn register(app: &TestApp, uuid: &str) {
+    let res = app
+        .client
+        .post(app.url("/api/kiosk/sessions"))
+        .json(&json!({ "uuid": uuid, "fullName": "Sara Ahmed" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 201);
+}
+
+#[tokio::test]
+async fn a_pending_session_reveals_only_that_it_is_pending() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+
+    let res = get(&app, &format!("/public/sessions/{UUID}")).await;
+    assert_eq!(res.status(), 200);
+    let body: Value = res.json().await.unwrap();
+    assert_eq!(body, json!({ "status": "pending" }));
+}
+
+/// Status, content type and body of a response, for comparing 404s byte for byte.
+async fn snapshot(res: Response) -> (u16, String, Vec<u8>) {
+    let status = res.status().as_u16();
+    let content_type = header(&res, CONTENT_TYPE).to_string();
+    (status, content_type, res.bytes().await.unwrap().to_vec())
+}
+
+#[tokio::test]
+async fn unknown_and_pending_sessions_get_the_same_404_on_both_routes() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+    let unknown = "0d6a1f3e-2b4c-4d5e-8f9a-0b1c2d3e4f5a";
+
+    let reference = snapshot(get(&app, &format!("/public/sessions/{unknown}")).await).await;
+    assert_eq!(reference.0, 404);
+
+    for path in [
+        format!("/public/sessions/{unknown}/files/portrait.png"),
+        // A malformed UUID is just another unknown one.
+        "/public/sessions/not-a-uuid".to_string(),
+        "/public/sessions/not-a-uuid/files/portrait.png".to_string(),
+        // The files of a pending session don't exist yet, publicly.
+        format!("/public/sessions/{UUID}/files/portrait.png"),
+    ] {
+        assert_eq!(snapshot(get(&app, &path).await).await, reference, "{path}");
+    }
+}

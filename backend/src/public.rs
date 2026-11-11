@@ -1,8 +1,8 @@
 //! Public, read-only download API used by page 3 (open to everyone via Caddy):
 //! `GET /public/sessions/{uuid}` and `GET /public/sessions/{uuid}/files/{name}`.
 //!
-//! Only `ready` sessions are visible; anything else is the same 404 as an
-//! unknown session (the `pending` view is ticket 06).
+//! `ready` sessions show their name and files, `pending` ones only their
+//! status; anything else is the same 404 as an unknown session (see `hidden`).
 
 use axum::{
     Json,
@@ -27,12 +27,18 @@ pub struct PublicFile {
     size: u64,
 }
 
+/// Body of `GET /public/sessions/{uuid}`: `{status: "pending"}` or
+/// `{status: "ready", fullName, files}`. A pending session's name and files
+/// are never revealed.
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PublicSession {
-    full_name: String,
-    status: &'static str,
-    files: Vec<PublicFile>,
+#[serde(tag = "status", rename_all = "lowercase")]
+pub enum PublicSession {
+    Pending,
+    Ready {
+        #[serde(rename = "fullName")]
+        full_name: String,
+        files: Vec<PublicFile>,
+    },
 }
 
 /// `GET /public/sessions/{uuid}`
@@ -40,11 +46,12 @@ pub async fn session(
     State(state): State<AppState>,
     Path(raw_uuid): Path<String>,
 ) -> Result<Json<PublicSession>, ApiError> {
-    let session = find_ready(&state, &raw_uuid).await?;
-    Ok(Json(PublicSession {
-        full_name: session.get_str("fullName").unwrap_or_default().to_string(),
-        status: "ready",
-        files: files(&session),
+    Ok(Json(match find_visible(&state, &raw_uuid).await? {
+        Visible::Pending => PublicSession::Pending,
+        Visible::Ready(session) => PublicSession::Ready {
+            full_name: session.get_str("fullName").unwrap_or_default().to_string(),
+            files: files(&session),
+        },
     }))
 }
 
@@ -159,13 +166,39 @@ fn attachment(name: &str) -> String {
     format!("attachment; filename=\"{fallback}\"; filename*=UTF-8''{encoded}")
 }
 
-/// Looks up a session that the public may see; everything else is "unknown".
-async fn find_ready(state: &AppState, raw_uuid: &str) -> Result<Document, ApiError> {
-    let session = sessions::find(state, raw_uuid).await?;
-    if session.get_str("status") != Ok("ready") {
-        return Err(ApiError::NotFound(sessions::UNKNOWN_SESSION));
+/// What the public may know about a session.
+enum Visible {
+    Pending,
+    Ready(Document),
+}
+
+/// Looks up a session the public may see. Every other session (unknown,
+/// expired, malformed UUID, `cancelled`, or any future status) is
+/// [`hidden`], so the public routes never reveal which UUIDs exist.
+async fn find_visible(state: &AppState, raw_uuid: &str) -> Result<Visible, ApiError> {
+    let session = sessions::find(state, raw_uuid).await.map_err(|err| match err {
+        ApiError::NotFound(_) => hidden(),
+        other => other,
+    })?;
+    match session.get_str("status") {
+        Ok("pending") => Ok(Visible::Pending),
+        Ok("ready") => Ok(Visible::Ready(session)),
+        _ => Err(hidden()),
     }
-    Ok(session)
+}
+
+/// Like [`find_visible`], for routes that only make sense once files exist:
+/// a pending session is as hidden as an unknown one.
+async fn find_ready(state: &AppState, raw_uuid: &str) -> Result<Document, ApiError> {
+    match find_visible(state, raw_uuid).await? {
+        Visible::Ready(session) => Ok(session),
+        Visible::Pending => Err(hidden()),
+    }
+}
+
+/// The one 404 the public routes give for any session they won't show.
+fn hidden() -> ApiError {
+    ApiError::NotFound(sessions::UNKNOWN_SESSION)
 }
 
 fn files(session: &Document) -> Vec<PublicFile> {
