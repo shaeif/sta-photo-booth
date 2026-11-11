@@ -1,6 +1,7 @@
 pub mod config;
 mod full_name;
 mod health;
+mod public;
 mod sessions;
 mod storage;
 mod upload;
@@ -41,6 +42,8 @@ pub async fn build_app(config: Config) -> Result<Router> {
         .route("/api/health", get(health::health))
         .route("/api/kiosk/sessions", post(sessions::register))
         .route("/api/kiosk/sessions/{uuid}", get(sessions::status))
+        // Page 3 (download page): read-only, open to everyone via Caddy.
+        .route("/public/sessions/{uuid}", get(public::session))
         // TouchDesigner's upload, on the backend's VPN address (never via Caddy).
         // Bodies are streamed, so axum's 2 MB default body limit is lifted here;
         // per-session limits are enforced while streaming (ticket 08).
