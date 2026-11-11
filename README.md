@@ -15,9 +15,13 @@ docker compose up --build
 ```
 
 Caddy serves the app and proxies `/api/*` and `/public/*` to the backend, all on one
-origin. With the example `.env` open <http://localhost:18080/>: the placeholder screen
-shows "backend OK" once the backend can reach MongoDB and MinIO
-(`GET /api/health`).
+origin. With the example `.env` open <http://localhost:18080/> for the kiosk name-entry
+screen (page 1). `GET /api/health` reports whether the backend can reach MongoDB and
+MinIO.
+
+The full-name rule (trimmed, 1–60 characters, Unicode letters/marks, spaces, hyphens,
+apostrophes `'` or `’`) lives in two places that must stay in step:
+`backend/src/full_name.rs` and `frontend/src/app/name-entry/full-name.ts`.
 
 Production: set `SITE_DOMAIN`, leave `CADDY_SITE_ADDRESS` unset (Caddy then gets a
 Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
