@@ -4,6 +4,12 @@ import { type Observable, map } from 'rxjs';
 
 export type SessionStatus = 'pending' | 'ready' | 'cancelled';
 
+/** `GET /api/kiosk/sessions/{uuid}`. */
+export interface SessionStatusResponse {
+  uuid: string;
+  status: SessionStatus;
+}
+
 export interface RegisteredSession {
   uuid: string;
   fullName: string;
@@ -20,13 +26,13 @@ export class KioskApi {
   }
 
   /** Page 2 polls this until the session is `ready`. */
-  sessionStatus(uuid: string): Observable<{ uuid: string; status: SessionStatus }> {
-    return this.http.get<{ uuid: string; status: SessionStatus }>(`/api/kiosk/sessions/${uuid}`);
+  sessionStatus(uuid: string): Observable<SessionStatusResponse> {
+    return this.http.get<SessionStatusResponse>(`/api/kiosk/sessions/${encodeURIComponent(uuid)}`);
   }
 
   /** Operator cancel from page 2: `pending` → `cancelled` (409 if already ready/cancelled). */
   cancelSession(uuid: string): Observable<void> {
-    return this.http.post(`/api/kiosk/sessions/${uuid}/cancel`, null).pipe(map(() => undefined));
+    return this.http.post(`/api/kiosk/sessions/${encodeURIComponent(uuid)}/cancel`, null).pipe(map(() => undefined));
   }
 
   /**
