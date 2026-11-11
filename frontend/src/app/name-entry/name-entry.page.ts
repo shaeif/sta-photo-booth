@@ -30,6 +30,17 @@ export class NameEntryPage {
   });
   readonly canContinue = computed(() => this.check().valid && !this.submitting());
 
+  /**
+   * Ionic lifecycle hook, called every time page 1 is shown. Ionic's router outlet keeps
+   * page 1 alive in its stack, so returning to it from page 2 (Done, 60 s reset) reuses this
+   * instance: clear it so the next visitor never sees the previous visitor's name.
+   */
+  ionViewWillEnter(): void {
+    this.fullName.set('');
+    this.failed.set(false);
+    this.submitting.set(false);
+  }
+
   onInput(event: Event): void {
     this.fullName.set((event.target as HTMLInputElement).value);
     this.failed.set(false);
