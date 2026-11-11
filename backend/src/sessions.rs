@@ -1,5 +1,6 @@
 //! Kiosk session API: `POST /api/kiosk/sessions` registers a new `pending`
-//! session; `GET /api/kiosk/sessions/{uuid}` reports its status.
+//! session; `GET /api/kiosk/sessions/{uuid}` reports its status;
+//! `POST /api/kiosk/sessions/{uuid}/cancel` is the operator's cancel.
 
 use axum::{
     Json,
@@ -159,6 +160,51 @@ pub(crate) async fn find(state: &AppState, raw_uuid: &str) -> Result<Document, A
 }
 
 pub(crate) const UNKNOWN_SESSION: &str = "unknown session";
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CancelledSession {
+    uuid: String,
+    status: &'static str,
+    cancelled_at: String,
+}
+
+/// `POST /api/kiosk/sessions/{uuid}/cancel` — the operator gives up on a
+/// session. Only `pending` sessions can be cancelled; `ready` and `cancelled`
+/// are terminal. TouchDesigner is not told: its late upload simply gets a 409.
+pub async fn cancel(
+    State(state): State<AppState>,
+    Path(raw_uuid): Path<String>,
+) -> Result<Json<CancelledSession>, ApiError> {
+    let uuid = find(&state, &raw_uuid)
+        .await?
+        .get_str("uuid")
+        .map_err(|_| ApiError::Internal)?
+        .to_string();
+    let cancelled_at = DateTime::now();
+    // Conditional on `pending`, so it can't race an upload that has just
+    // marked the session ready (that upload's own update is conditional too).
+    let result = collection(&state)
+        .update_one(
+            doc! { "uuid": &uuid, "status": "pending" },
+            doc! { "$set": { "status": "cancelled", "cancelledAt": cancelled_at } },
+        )
+        .await
+        .map_err(|e| {
+            tracing::error!("failed to cancel session {uuid}: {e}");
+            ApiError::Internal
+        })?;
+    if result.matched_count == 0 {
+        return Err(ApiError::Conflict("session is not pending"));
+    }
+    Ok(Json(CancelledSession {
+        uuid,
+        status: "cancelled",
+        cancelled_at: cancelled_at
+            .try_to_rfc3339_string()
+            .map_err(|_| ApiError::Internal)?,
+    }))
+}
 
 fn is_duplicate_key(e: &mongodb::error::Error) -> bool {
     matches!(

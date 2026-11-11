@@ -52,6 +52,7 @@ pub async fn build_app(config: Config) -> Result<Router> {
         .route("/api/health", get(health::health))
         .route("/api/kiosk/sessions", post(sessions::register))
         .route("/api/kiosk/sessions/{uuid}", get(sessions::status))
+        .route("/api/kiosk/sessions/{uuid}/cancel", post(sessions::cancel))
         // Page 3 (download page): read-only, open to everyone via Caddy.
         .route("/public/sessions/{uuid}", get(public::session))
         .route("/public/sessions/{uuid}/files/{name}", get(public::file))
