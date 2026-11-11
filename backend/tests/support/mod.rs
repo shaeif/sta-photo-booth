@@ -150,24 +150,6 @@ impl TestApp {
         keys.sort();
         keys
     }
-
-    fn s3(&self) -> aws_sdk_s3::Client {
-        let c = &self.config;
-        let s3_config = aws_sdk_s3::Config::builder()
-            .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
-            .endpoint_url(&c.s3_endpoint)
-            .region(aws_sdk_s3::config::Region::new(c.s3_region.clone()))
-            .credentials_provider(aws_sdk_s3::config::Credentials::new(
-                &c.s3_access_key,
-                &c.s3_secret_key,
-                None,
-                None,
-                "sta-test",
-            ))
-            .force_path_style(true)
-            .build();
-        aws_sdk_s3::Client::from_conf(s3_config)
-    }
 }
 
 async fn start_mongo() -> ContainerAsync<GenericImage> {
