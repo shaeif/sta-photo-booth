@@ -1,3 +1,144 @@
+// Page 3 is mobile-first: one column of cards on a phone, wider cards in a
+// grid on tablets/desktops. Colours come from Ionic's (light/dark) palette.
+
 .page {
-  padding: 16px;
+  box-sizing: border-box;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+}
+
+.greeting {
+  font-size: clamp(24px, 6vw, 34px);
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 0 0 20px;
+  overflow-wrap: anywhere;
+}
+
+.files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 16px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.file-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--ion-color-step-50, var(--ion-background-color-step-50, #f4f5f8));
+  border: 1px solid var(--ion-color-step-150, var(--ion-background-color-step-150, #d7d8da));
+}
+
+.preview {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  background: #000;
+}
+
+img.preview {
+  background: transparent;
+}
+
+.file-icon {
+  align-self: center;
+  width: 72px;
+  height: 72px;
+  margin: 32px 0 8px;
+  fill: none;
+  stroke: var(--ion-color-medium);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.details {
+  padding: 12px 16px 0;
+
+  p {
+    margin: 0;
+  }
+
+  .name {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  .size {
+    color: var(--ion-color-medium);
+    font-size: 14px;
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+
+.action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px; // comfortable thumb target
+  padding: 0 16px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  border: 2px solid var(--ion-color-primary);
+  color: var(--ion-color-primary);
+  background: transparent;
+  cursor: pointer;
+
+  &.primary {
+    background: var(--ion-color-primary);
+    color: var(--ion-color-primary-contrast);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+}
+
+.share-status {
+  margin: -4px 16px 16px;
+  font-size: 14px;
+  color: var(--ion-color-medium);
+
+  &.error {
+    color: var(--ion-color-danger);
+  }
+}
+
+.spinner {
+  width: 48px;
+  height: 48px;
+  margin: 30vh auto 0;
+  border-radius: 50%;
+  border: 5px solid var(--ion-color-light-shade, #d7d8da);
+  border-top-color: var(--ion-color-primary);
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 3s;
+  }
 }
