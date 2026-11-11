@@ -39,6 +39,14 @@ interaction, returns to page 1. The upload endpoint (`POST /sessions/{uuid}/file
 see `docs/touchdesigner.md`) streams each file part into MinIO in 8 MiB parts, so file
 size doesn't drive memory use.
 
+**Retention:** visitor data is deleted automatically after `RETENTION_DAYS` (default 30).
+At every startup the backend ensures the MinIO bucket exists, a MongoDB TTL index on
+`sessions.createdAt` (`createdAt_ttl`) and a bucket lifecycle rule (`sta-retention`, whole
+bucket) expiring objects after that many days. This is idempotent; changing
+`RETENTION_DAYS` and restarting the backend updates the existing index and rule in place.
+Expiry is not instant: MongoDB's TTL monitor runs about once a minute and MinIO's scanner
+applies lifecycle rules in the background.
+
 Production: clear `COMPOSE_PROFILES`, set `TD_BASE_URL` to the real TouchDesigner, set `SITE_DOMAIN`, leave `CADDY_SITE_ADDRESS` unset (Caddy then gets a
 Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
 `CADDY_HTTPS_PORT=443`.

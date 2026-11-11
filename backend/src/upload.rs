@@ -47,7 +47,10 @@ pub async fn upload(
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Json<UploadResult>, ApiError> {
     let session = sessions::find(&state, &raw_uuid).await?;
-    let uuid = session.get_str("uuid").map_err(|_| ApiError::Internal)?.to_string();
+    let uuid = session
+        .get_str("uuid")
+        .map_err(|_| ApiError::Internal)?
+        .to_string();
     if session.get_str("status") != Ok("pending") {
         return Err(not_pending());
     }
