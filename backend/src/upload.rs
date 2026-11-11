@@ -10,6 +10,11 @@
 //! disconnect, storage error), every object it stored is deleted again and the
 //! session stays `pending`, so TouchDesigner can simply resend everything.
 
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex as StdMutex},
+};
+
 use axum::{
     Json,
     extract::{
@@ -21,6 +26,7 @@ use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
 use mongodb::bson::{DateTime, doc};
 use serde::Serialize;
+use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
     AppState,
@@ -57,18 +63,72 @@ pub async fn upload(
     }
     let multipart = multipart.map_err(|_| ApiError::BadRequest("expected multipart/form-data"))?;
 
+    // Run in its own task so the cleanup below also happens if hyper drops
+    // this handler (e.g. the connection goes away).
+    let files = tokio::spawn(store_or_clean_up(state, uuid.clone(), multipart))
+        .await
+        .map_err(|e| {
+            tracing::error!("upload task for {uuid} failed: {e}");
+            ApiError::Internal
+        })??;
+    Ok(Json(UploadResult {
+        uuid,
+        status: "ready",
+        files,
+    }))
+}
+
+/// One upload at a time per session: a retry waits until a failed attempt has
+/// finished deleting its objects (which have the same keys as the retry's).
+async fn store_or_clean_up(
+    state: AppState,
+    uuid: String,
+    multipart: Multipart,
+) -> Result<Vec<StoredFile>, ApiError> {
+    let _lock = state.upload_locks.lock(&uuid).await;
     let mut keys = Vec::new();
     let result = store_and_mark_ready(&state, &uuid, multipart, &mut keys).await;
     if result.is_err() {
         storage::delete_all(&state.s3, &state.bucket, &keys).await;
     }
-    result.map(|files| {
-        Json(UploadResult {
-            uuid,
-            status: "ready",
-            files,
-        })
-    })
+    result
+}
+
+/// Per-session upload locks; entries are removed when nobody holds or awaits them.
+#[derive(Default)]
+pub(crate) struct UploadLocks(StdMutex<HashMap<String, Arc<Mutex<()>>>>);
+
+impl UploadLocks {
+    async fn lock(&self, uuid: &str) -> UploadLock<'_> {
+        let mutex = self
+            .0
+            .lock()
+            .unwrap()
+            .entry(uuid.to_string())
+            .or_default()
+            .clone();
+        UploadLock {
+            locks: self,
+            uuid: uuid.to_string(),
+            guard: Some(mutex.lock_owned().await),
+        }
+    }
+}
+
+struct UploadLock<'a> {
+    locks: &'a UploadLocks,
+    uuid: String,
+    guard: Option<OwnedMutexGuard<()>>,
+}
+
+impl Drop for UploadLock<'_> {
+    fn drop(&mut self) {
+        let mut map = self.locks.0.lock().unwrap();
+        self.guard = None;
+        if map.get(&self.uuid).is_some_and(|m| Arc::strong_count(m) == 1) {
+            map.remove(&self.uuid);
+        }
+    }
 }
 
 /// Stores every file part and marks the session ready. Each object key is

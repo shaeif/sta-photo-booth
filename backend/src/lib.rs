@@ -22,6 +22,7 @@ pub(crate) struct AppState {
     pub bucket: String,
     pub max_session_bytes: u64,
     pub max_session_files: u32,
+    pub upload_locks: std::sync::Arc<upload::UploadLocks>,
 }
 
 /// Connects to MongoDB and MinIO, ensures the bucket exists, and returns the router.
@@ -39,6 +40,7 @@ pub async fn build_app(config: Config) -> Result<Router> {
         bucket: config.s3_bucket.clone(),
         max_session_bytes: config.max_session_bytes,
         max_session_files: config.max_session_files,
+        upload_locks: Default::default(),
     };
 
     Ok(Router::new()
@@ -47,7 +49,7 @@ pub async fn build_app(config: Config) -> Result<Router> {
         .route("/api/kiosk/sessions/{uuid}", get(sessions::status))
         // TouchDesigner's upload, on the backend's VPN address (never via Caddy).
         // Bodies are streamed, so axum's 2 MB default body limit is lifted here;
-        // per-session limits are enforced while streaming (ticket 08).
+        // MAX_SESSION_BYTES / MAX_SESSION_FILES are enforced while streaming.
         .route(
             "/sessions/{uuid}/files",
             post(upload::upload).layer(DefaultBodyLimit::disable()),
