@@ -1,0 +1,22 @@
+# Caddy is the only internet-facing service.
+# SITE_ADDRESS is the domain (automatic HTTPS) or e.g. `http://localhost` in dev.
+# IP filtering of kiosk routes to {$KIOSK_IP} is added in ticket 10.
+
+{$SITE_ADDRESS} {
+	encode gzip
+
+	# Backend API (same origin as the web app).
+	handle /api/* {
+		reverse_proxy backend:8080
+	}
+	handle /public/* {
+		reverse_proxy backend:8080
+	}
+
+	# Ionic web app (single-page app: unknown paths fall back to index.html).
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}
