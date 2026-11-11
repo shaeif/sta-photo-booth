@@ -30,6 +30,7 @@ use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
     AppState,
+    file_names::{self, UniqueNames},
     sessions::{self, ApiError},
     storage,
 };
@@ -57,7 +58,10 @@ pub async fn upload(
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Json<UploadResult>, ApiError> {
     let session = sessions::find(&state, &raw_uuid).await?;
-    let uuid = session.get_str("uuid").map_err(|_| ApiError::Internal)?.to_string();
+    let uuid = session
+        .get_str("uuid")
+        .map_err(|_| ApiError::Internal)?
+        .to_string();
     if session.get_str("status") != Ok("pending") {
         return Err(not_pending());
     }
@@ -125,7 +129,10 @@ impl Drop for UploadLock<'_> {
     fn drop(&mut self) {
         let mut map = self.locks.0.lock().unwrap();
         self.guard = None;
-        if map.get(&self.uuid).is_some_and(|m| Arc::strong_count(m) == 1) {
+        if map
+            .get(&self.uuid)
+            .is_some_and(|m| Arc::strong_count(m) == 1)
+        {
             map.remove(&self.uuid);
         }
     }
@@ -141,10 +148,11 @@ async fn store_and_mark_ready(
 ) -> Result<Vec<StoredFile>, ApiError> {
     let mut files = Vec::new();
     let mut total: u64 = 0;
+    let mut names = UniqueNames::default();
     while let Some(field) = multipart.next_field().await.map_err(malformed)? {
         // Parts without a file name are form fields (`fullName`); the session's
         // registered name is authoritative, so they are read and ignored.
-        let Some(name) = field.file_name().map(str::to_string) else {
+        let Some(original) = field.file_name().map(file_names::sanitise) else {
             field.text().await.map_err(malformed)?;
             continue;
         };
@@ -155,6 +163,7 @@ async fn store_and_mark_ready(
             .content_type()
             .unwrap_or(DEFAULT_CONTENT_TYPE)
             .to_string();
+        let name = names.claim(original);
         let key = format!("{uuid}/{name}");
         keys.push(key.clone());
         let budget = state.max_session_bytes - total;
@@ -166,14 +175,16 @@ async fn store_and_mark_ready(
             within_budget(field, budget),
         )
         .await
-        .map_err(|e| match e.chain().find_map(|c| c.downcast_ref::<PartError>()) {
-            Some(PartError::OverLimit) => ApiError::TooLarge("upload too large"),
-            Some(PartError::Multipart(_)) => ApiError::BadRequest("malformed multipart body"),
-            None => {
-                tracing::error!("failed to store {key}: {e:#}");
-                ApiError::Internal
-            }
-        })?;
+        .map_err(
+            |e| match e.chain().find_map(|c| c.downcast_ref::<PartError>()) {
+                Some(PartError::OverLimit) => ApiError::TooLarge("upload too large"),
+                Some(PartError::Multipart(_)) => ApiError::BadRequest("malformed multipart body"),
+                None => {
+                    tracing::error!("failed to store {key}: {e:#}");
+                    ApiError::Internal
+                }
+            },
+        )?;
         total += size;
         files.push(StoredFile {
             name,

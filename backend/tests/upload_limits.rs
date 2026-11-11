@@ -102,21 +102,102 @@ async fn the_size_limit_is_enforced_while_streaming_without_waiting_for_the_end(
     register(&app, UUID).await;
 
     // Sends more than the limit, then never finishes the body.
-    let endless = futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(
-        vec![b'x'; 4000],
-    ))])
-    .chain(futures_util::stream::pending());
+    let endless =
+        futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(vec![b'x'; 4000]))])
+            .chain(futures_util::stream::pending());
     let part = Part::stream(Body::wrap_stream(endless))
         .file_name("endless.mp4")
         .mime_str("video/mp4")
         .unwrap();
-    let form = Form::new().text("fullName", "Sara Ahmed").part("files", part);
+    let form = Form::new()
+        .text("fullName", "Sara Ahmed")
+        .part("files", part);
 
     let res = tokio::time::timeout(Duration::from_secs(10), upload(&app, UUID, form))
         .await
         .expect("413 before the body ends");
     assert_eq!(res.status(), 413);
     assert_pending_and_empty(&app, UUID).await;
+}
+
+/// A hand-built multipart body, so file names reach the backend byte for byte.
+async fn upload_raw_names(app: &TestApp, uuid: &str, names: &[&str]) -> Response {
+    let boundary = "sta-test-boundary";
+    let mut body = String::new();
+    for name in names {
+        body.push_str(&format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"files\"; filename=\"{name}\"\r\n\
+             Content-Type: application/octet-stream\r\n\r\nx\r\n"
+        ));
+    }
+    body.push_str(&format!("--{boundary}--\r\n"));
+    app.client
+        .post(app.url(&format!("/sessions/{uuid}/files")))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn file_names_are_sanitised_and_made_unique_within_the_session() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+
+    let long = format!("{}.png", "a".repeat(300));
+    let res = upload_raw_names(
+        &app,
+        UUID,
+        &[
+            "renders/portrait.png",
+            "..\\..\\evil.exe",
+            "tab\tand\u{85}nel.mp4",
+            "   ",
+            "..",
+            "a<b>c:d|e?f*g.txt",
+            &long,
+            "clip.mp4",
+            "clip.mp4",
+            "CLIP.mp4",
+            "clip (2).mp4",
+            "README",
+            "README",
+        ],
+    )
+    .await;
+    assert_eq!(res.status(), 200);
+    let body: Value = res.json().await.unwrap();
+    let names: Vec<&str> = body["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    let truncated = format!("{}.png", "a".repeat(196));
+    let expected = [
+        "renders_portrait.png",
+        "_.._evil.exe",
+        "tab_and_nel.mp4",
+        "file",
+        "file (2)",
+        "a_b_c_d_e_f_g.txt",
+        truncated.as_str(),
+        "clip.mp4",
+        "clip (2).mp4",
+        "CLIP (3).mp4",
+        "clip (2) (2).mp4",
+        "README",
+        "README (2)",
+    ];
+    assert_eq!(names, expected);
+
+    let mut keys: Vec<String> = expected.iter().map(|n| format!("{UUID}/{n}")).collect();
+    keys.sort();
+    assert_eq!(app.stored_keys(UUID).await, keys);
 }
 
 #[tokio::test]
@@ -150,11 +231,17 @@ async fn a_client_disconnect_mid_upload_leaves_nothing_stored_and_a_retry_succee
     let portrait = format!("{UUID}/portrait.png");
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
     while !app.stored_keys(UUID).await.contains(&portrait) {
-        assert!(tokio::time::Instant::now() < deadline, "portrait never stored");
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "portrait never stored"
+        );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     crash.send(()).unwrap();
-    assert!(request.await.unwrap().is_err(), "the request should have failed");
+    assert!(
+        request.await.unwrap().is_err(),
+        "the request should have failed"
+    );
 
     // The backend notices the disconnect on its own; give it a moment.
     let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
