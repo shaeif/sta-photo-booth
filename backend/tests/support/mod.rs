@@ -81,6 +81,58 @@ impl TestApp {
     pub fn url(&self, path: &str) -> String {
         format!("{}{}", self.base_url, path)
     }
+
+    /// Everything MinIO holds under `{uuid}/`: stored object keys, plus
+    /// `"(incomplete) {key}"` for unfinished multipart uploads.
+    pub async fn stored_keys(&self, uuid: &str) -> Vec<String> {
+        let s3 = self.s3();
+        let prefix = format!("{uuid}/");
+        let listed = s3
+            .list_objects_v2()
+            .bucket(&self.config.s3_bucket)
+            .prefix(&prefix)
+            .send()
+            .await
+            .expect("list objects");
+        let mut keys: Vec<String> = listed
+            .contents()
+            .iter()
+            .filter_map(|o| o.key().map(str::to_string))
+            .collect();
+        let uploads = s3
+            .list_multipart_uploads()
+            .bucket(&self.config.s3_bucket)
+            .prefix(&prefix)
+            .send()
+            .await
+            .expect("list multipart uploads");
+        keys.extend(
+            uploads
+                .uploads()
+                .iter()
+                .filter_map(|u| u.key().map(|k| format!("(incomplete) {k}"))),
+        );
+        keys.sort();
+        keys
+    }
+
+    fn s3(&self) -> aws_sdk_s3::Client {
+        let c = &self.config;
+        let s3_config = aws_sdk_s3::Config::builder()
+            .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
+            .endpoint_url(&c.s3_endpoint)
+            .region(aws_sdk_s3::config::Region::new(c.s3_region.clone()))
+            .credentials_provider(aws_sdk_s3::config::Credentials::new(
+                &c.s3_access_key,
+                &c.s3_secret_key,
+                None,
+                None,
+                "sta-test",
+            ))
+            .force_path_style(true)
+            .build();
+        aws_sdk_s3::Client::from_conf(s3_config)
+    }
 }
 
 async fn start_mongo() -> ContainerAsync<GenericImage> {

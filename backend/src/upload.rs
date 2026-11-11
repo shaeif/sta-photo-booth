@@ -5,8 +5,10 @@
 //! [`storage::put_streamed`]); the session becomes `ready` only once the whole
 //! request has been stored.
 //!
-//! Size/count limits and cleanup of partially stored files on failure are not
-//! enforced here yet (ticket 08); the per-part loop below is where they go.
+//! An upload is all or nothing: if it fails for any reason (over the
+//! `MAX_SESSION_FILES`/`MAX_SESSION_BYTES` limits, malformed body, client
+//! disconnect, storage error), every object it stored is deleted again and the
+//! session stays `pending`, so TouchDesigner can simply resend everything.
 
 use axum::{
     Json,
@@ -51,9 +53,30 @@ pub async fn upload(
     if session.get_str("status") != Ok("pending") {
         return Err(not_pending());
     }
-    let mut multipart =
-        multipart.map_err(|_| ApiError::BadRequest("expected multipart/form-data"))?;
+    let multipart = multipart.map_err(|_| ApiError::BadRequest("expected multipart/form-data"))?;
 
+    let mut keys = Vec::new();
+    let result = store_and_mark_ready(&state, &uuid, multipart, &mut keys).await;
+    if result.is_err() {
+        storage::delete_all(&state.s3, &state.bucket, &keys).await;
+    }
+    result.map(|files| {
+        Json(UploadResult {
+            uuid,
+            status: "ready",
+            files,
+        })
+    })
+}
+
+/// Stores every file part and marks the session ready. Each object key is
+/// pushed to `keys` before it is written, so the caller can clean up on error.
+async fn store_and_mark_ready(
+    state: &AppState,
+    uuid: &str,
+    mut multipart: Multipart,
+    keys: &mut Vec<String>,
+) -> Result<Vec<StoredFile>, ApiError> {
     let mut files = Vec::new();
     while let Some(field) = multipart.next_field().await.map_err(malformed)? {
         // Parts without a file name are form fields (`fullName`); the session's
@@ -62,11 +85,15 @@ pub async fn upload(
             field.text().await.map_err(malformed)?;
             continue;
         };
+        if files.len() >= state.max_session_files as usize {
+            return Err(ApiError::TooLarge("too many files"));
+        }
         let content_type = field
             .content_type()
             .unwrap_or(DEFAULT_CONTENT_TYPE)
             .to_string();
         let key = format!("{uuid}/{name}");
+        keys.push(key.clone());
         let size = storage::put_streamed(&state.s3, &state.bucket, &key, &content_type, field)
             .await
             .map_err(|e| {
@@ -92,9 +119,9 @@ pub async fn upload(
         .map(|f| doc! { "name": &f.name, "contentType": &f.content_type, "size": f.size as i64 })
         .collect();
     // Conditional on `pending`, so a session cancelled mid-upload never becomes ready.
-    let updated = sessions::collection(&state)
+    let updated = sessions::collection(state)
         .update_one(
-            doc! { "uuid": &uuid, "status": "pending" },
+            doc! { "uuid": uuid, "status": "pending" },
             doc! { "$set": { "status": "ready", "readyAt": DateTime::now(), "files": stored } },
         )
         .await
@@ -105,12 +132,7 @@ pub async fn upload(
     if updated.matched_count == 0 {
         return Err(not_pending());
     }
-
-    Ok(Json(UploadResult {
-        uuid,
-        status: "ready",
-        files,
-    }))
+    Ok(files)
 }
 
 fn not_pending() -> ApiError {

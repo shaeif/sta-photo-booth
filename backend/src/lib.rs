@@ -20,6 +20,8 @@ pub(crate) struct AppState {
     pub db: mongodb::Database,
     pub s3: aws_sdk_s3::Client,
     pub bucket: String,
+    pub max_session_bytes: u64,
+    pub max_session_files: u32,
 }
 
 /// Connects to MongoDB and MinIO, ensures the bucket exists, and returns the router.
@@ -35,6 +37,8 @@ pub async fn build_app(config: Config) -> Result<Router> {
         db,
         s3,
         bucket: config.s3_bucket.clone(),
+        max_session_bytes: config.max_session_bytes,
+        max_session_files: config.max_session_files,
     };
 
     Ok(Router::new()
