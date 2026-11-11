@@ -4,11 +4,11 @@
 
 **Blocked by:** 05 (Download page — ready state)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `GET /public/sessions/{uuid}` for `pending` → `{status: "pending"}` only (no name, no files)
-- [ ] Unknown UUID → 404 with an identical body on both public routes; file route for a `pending` session → same 404
-- [ ] Page 3 shows the expired/doesn't-exist message on 404
-- [ ] Page 3 shows the still-being-created message on `pending`, re-fetches every 5 s, and renders files once `ready`
-- [ ] Seam A tests: pending response shape, identical 404s
-- [ ] Seam B tests (fake clock): 404 message, pending message, 5 s re-fetch, transition to ready view
+- [x] `GET /public/sessions/{uuid}` for `pending` → `{status: "pending"}` only (no name, no files)
+- [x] Unknown UUID → 404 with an identical body on both public routes; file route for a `pending` session → same 404
+- [x] Page 3 shows the expired/doesn't-exist message on 404
+- [x] Page 3 shows the still-being-created message on `pending`, re-fetches every 5 s, and renders files once `ready`
+- [x] Seam A tests: pending response shape, identical 404s
+- [x] Seam B tests (fake clock): 404 message, pending message, 5 s re-fetch, transition to ready view
