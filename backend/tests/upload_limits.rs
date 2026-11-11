@@ -6,6 +6,7 @@ mod support;
 use std::time::Duration;
 
 use bytes::Bytes;
+use futures_util::StreamExt;
 use reqwest::{
     Body, Response,
     multipart::{Form, Part},
@@ -79,4 +80,41 @@ async fn more_files_than_the_limit_is_413_and_leaves_nothing_stored() {
     let res = upload(&app, UUID, form_of(3, 10)).await;
     assert_eq!(res.status(), 200);
     assert_eq!(session_status(&app, UUID).await, "ready");
+}
+
+#[tokio::test]
+async fn more_bytes_than_the_limit_in_total_is_413_and_leaves_nothing_stored() {
+    let app = TestApp::spawn_with(|c| c.max_session_bytes = 100).await;
+    register(&app, UUID).await;
+
+    let res = upload(&app, UUID, form_of(2, 51)).await;
+    assert_eq!(res.status(), 413);
+    assert_pending_and_empty(&app, UUID).await;
+
+    let res = upload(&app, UUID, form_of(2, 50)).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(session_status(&app, UUID).await, "ready");
+}
+
+#[tokio::test]
+async fn the_size_limit_is_enforced_while_streaming_without_waiting_for_the_end() {
+    let app = TestApp::spawn_with(|c| c.max_session_bytes = 1000).await;
+    register(&app, UUID).await;
+
+    // Sends more than the limit, then never finishes the body.
+    let endless = futures_util::stream::iter([Ok::<_, std::io::Error>(Bytes::from(
+        vec![b'x'; 4000],
+    ))])
+    .chain(futures_util::stream::pending());
+    let part = Part::stream(Body::wrap_stream(endless))
+        .file_name("endless.mp4")
+        .mime_str("video/mp4")
+        .unwrap();
+    let form = Form::new().text("fullName", "Sara Ahmed").part("files", part);
+
+    let res = tokio::time::timeout(Duration::from_secs(10), upload(&app, UUID, form))
+        .await
+        .expect("413 before the body ends");
+    assert_eq!(res.status(), 413);
+    assert_pending_and_empty(&app, UUID).await;
 }

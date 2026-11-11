@@ -14,9 +14,11 @@ use axum::{
     Json,
     extract::{
         Multipart, Path, State,
-        multipart::{MultipartError, MultipartRejection},
+        multipart::{Field, MultipartError, MultipartRejection},
     },
 };
+use bytes::Bytes;
+use futures_util::{Stream, StreamExt};
 use mongodb::bson::{DateTime, doc};
 use serde::Serialize;
 
@@ -78,6 +80,7 @@ async fn store_and_mark_ready(
     keys: &mut Vec<String>,
 ) -> Result<Vec<StoredFile>, ApiError> {
     let mut files = Vec::new();
+    let mut total: u64 = 0;
     while let Some(field) = multipart.next_field().await.map_err(malformed)? {
         // Parts without a file name are form fields (`fullName`); the session's
         // registered name is authoritative, so they are read and ignored.
@@ -94,16 +97,24 @@ async fn store_and_mark_ready(
             .to_string();
         let key = format!("{uuid}/{name}");
         keys.push(key.clone());
-        let size = storage::put_streamed(&state.s3, &state.bucket, &key, &content_type, field)
-            .await
-            .map_err(|e| {
-                if e.chain().any(|c| c.is::<MultipartError>()) {
-                    ApiError::BadRequest("malformed multipart body")
-                } else {
-                    tracing::error!("failed to store {key}: {e:#}");
-                    ApiError::Internal
-                }
-            })?;
+        let budget = state.max_session_bytes - total;
+        let size = storage::put_streamed(
+            &state.s3,
+            &state.bucket,
+            &key,
+            &content_type,
+            within_budget(field, budget),
+        )
+        .await
+        .map_err(|e| match e.chain().find_map(|c| c.downcast_ref::<PartError>()) {
+            Some(PartError::OverLimit) => ApiError::TooLarge("upload too large"),
+            Some(PartError::Multipart(_)) => ApiError::BadRequest("malformed multipart body"),
+            None => {
+                tracing::error!("failed to store {key}: {e:#}");
+                ApiError::Internal
+            }
+        })?;
+        total += size;
         files.push(StoredFile {
             name,
             content_type,
@@ -133,6 +144,45 @@ async fn store_and_mark_ready(
         return Err(not_pending());
     }
     Ok(files)
+}
+
+/// Why reading one file part failed.
+#[derive(Debug)]
+enum PartError {
+    Multipart(MultipartError),
+    /// The session's remaining `MAX_SESSION_BYTES` budget was exceeded.
+    OverLimit,
+}
+
+impl std::fmt::Display for PartError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            PartError::Multipart(e) => write!(f, "reading multipart body: {e}"),
+            PartError::OverLimit => f.write_str("upload exceeds MAX_SESSION_BYTES"),
+        }
+    }
+}
+
+impl std::error::Error for PartError {}
+
+/// Passes `field`'s chunks through until more than `budget` bytes have been
+/// seen, then fails — so an oversized upload stops as soon as it crosses the
+/// limit, without reading (or storing) the rest.
+fn within_budget(
+    field: Field<'_>,
+    budget: u64,
+) -> impl Stream<Item = Result<Bytes, PartError>> + '_ {
+    field.scan(budget, |remaining, chunk| {
+        let item = match chunk {
+            Err(e) => Err(PartError::Multipart(e)),
+            Ok(bytes) if bytes.len() as u64 > *remaining => Err(PartError::OverLimit),
+            Ok(bytes) => {
+                *remaining -= bytes.len() as u64;
+                Ok(bytes)
+            }
+        };
+        std::future::ready(Some(item))
+    })
 }
 
 fn not_pending() -> ApiError {
