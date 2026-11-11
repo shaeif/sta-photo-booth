@@ -1,9 +1,13 @@
 pub mod config;
 mod health;
+mod sessions;
 mod storage;
 
 use anyhow::Result;
-use axum::{Router, routing::get};
+use axum::{
+    Router,
+    routing::{get, post},
+};
 
 use config::Config;
 
@@ -31,5 +35,6 @@ pub async fn build_app(config: Config) -> Result<Router> {
 
     Ok(Router::new()
         .route("/api/health", get(health::health))
+        .route("/api/kiosk/sessions", post(sessions::register))
         .with_state(state))
 }
