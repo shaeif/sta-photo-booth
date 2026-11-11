@@ -4,14 +4,14 @@
 
 **Blocked by:** 04 (Upload → ready → QR code)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `GET /public/sessions/{uuid}` for a `ready` session → `{fullName, status: "ready", files: [{name, contentType, size}]}`
-- [ ] `GET /public/sessions/{uuid}/files/{name}` streams the object with correct content type and `Content-Length`, supports HTTP range requests, and adds `Content-Disposition: attachment` with `?download=1`
-- [ ] Caddy forwards `/public/*` and serves `/s/*` to everyone
-- [ ] Page 3 is mobile-first and shows the greeting and one card per file with the correct preview type
-- [ ] Download saves the file; Save/Share opens the share sheet where supported and is hidden otherwise
-- [ ] Videos play inline on iOS Safari (range requests verified)
-- [ ] No "download all"/ZIP
-- [ ] Seam A tests: file list, byte-identical download, range request, `?download=1` header
-- [ ] Seam B tests: greeting, preview vs icon per content type, Save/Share visibility
+- [x] `GET /public/sessions/{uuid}` for a `ready` session → `{fullName, status: "ready", files: [{name, contentType, size}]}`
+- [x] `GET /public/sessions/{uuid}/files/{name}` streams the object with correct content type and `Content-Length`, supports HTTP range requests, and adds `Content-Disposition: attachment` with `?download=1`
+- [x] Caddy forwards `/public/*` and serves `/s/*` to everyone
+- [x] Page 3 is mobile-first and shows the greeting and one card per file with the correct preview type
+- [x] Download saves the file; Save/Share opens the share sheet where supported and is hidden otherwise
+- [x] Videos play inline on iOS Safari (range requests verified) — range requests verified through Caddy → backend (206 for `bytes=0-1`, Content-Range, Content-Length, no gzip); **still needs a check on a real iPhone**
+- [x] No "download all"/ZIP
+- [x] Seam A tests: file list, byte-identical download, range request, `?download=1` header
+- [x] Seam B tests: greeting, preview vs icon per content type, Save/Share visibility

@@ -39,6 +39,15 @@ interaction, returns to page 1. The upload endpoint (`POST /sessions/{uuid}/file
 see `docs/touchdesigner.md`) streams each file part into MinIO in 8 MiB parts, so file
 size doesn't drive memory use.
 
+The **download page** (page 3, `/s/{uuid}`, mobile-first, public) reads
+`GET /public/sessions/{uuid}` and shows a card per file: inline `<img>` for displayable
+images, an inline `<video playsinline>` for MP4/WebM, an icon with name and size otherwise.
+Each card has **Download** (`/public/sessions/{uuid}/files/{name}?download=1`, which adds
+`Content-Disposition: attachment`) and, where the browser can share files, **Save/Share**
+(fetches the file and opens the share sheet; if the browser refuses because the tap is too
+long ago, it asks for a second tap, which shares the already-fetched file). File responses
+support single byte ranges (206 / 416), which iOS Safari needs for inline video.
+
 **Retention:** visitor data is deleted automatically after `RETENTION_DAYS` (default 30).
 At every startup the backend ensures the MinIO bucket exists, a MongoDB TTL index on
 `sessions.createdAt` (`createdAt_ttl`) and a bucket lifecycle rule (`sta-retention`, whole
