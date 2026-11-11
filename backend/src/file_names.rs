@@ -5,6 +5,11 @@
 
 use std::collections::HashSet;
 
+/// Where a session's file lives in the bucket: `{uuid}/{stored name}`.
+pub fn object_key(uuid: &str, stored_name: &str) -> String {
+    format!("{uuid}/{stored_name}")
+}
+
 /// Longest stored name, in characters (extension included).
 const MAX_CHARS: usize = 200;
 /// Used when nothing usable is left of the original name.

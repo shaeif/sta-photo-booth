@@ -24,31 +24,24 @@ use axum::{
 };
 use bytes::Bytes;
 use futures_util::{Stream, StreamExt};
-use mongodb::bson::{DateTime, doc};
+use mongodb::bson::{self, DateTime, doc};
 use serde::Serialize;
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
     AppState,
+    error::ApiError,
     file_names::{self, UniqueNames},
-    sessions::{self, ApiError},
+    sessions::{self, SessionStatus, StoredFile},
     storage,
 };
 
 const DEFAULT_CONTENT_TYPE: &str = "application/octet-stream";
 
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct StoredFile {
-    name: String,
-    content_type: String,
-    size: u64,
-}
-
 #[derive(Serialize)]
 pub struct UploadResult {
     uuid: String,
-    status: &'static str,
+    status: SessionStatus,
     files: Vec<StoredFile>,
 }
 
@@ -58,13 +51,10 @@ pub async fn upload(
     multipart: Result<Multipart, MultipartRejection>,
 ) -> Result<Json<UploadResult>, ApiError> {
     let session = sessions::find(&state, &raw_uuid).await?;
-    let uuid = session
-        .get_str("uuid")
-        .map_err(|_| ApiError::Internal)?
-        .to_string();
-    if session.get_str("status") != Ok("pending") {
+    if session.status != SessionStatus::Pending {
         return Err(not_pending());
     }
+    let uuid = session.uuid;
     let multipart = multipart.map_err(|_| ApiError::BadRequest("expected multipart/form-data"))?;
 
     // Run in its own task so the cleanup below also happens if hyper drops
@@ -77,7 +67,7 @@ pub async fn upload(
         })??;
     Ok(Json(UploadResult {
         uuid,
-        status: "ready",
+        status: SessionStatus::Ready,
         files,
     }))
 }
@@ -96,7 +86,7 @@ async fn store_or_clean_up(
     multipart: Multipart,
 ) -> Result<Vec<StoredFile>, ApiError> {
     let _lock = state.upload_locks.lock(&uuid).await;
-    if sessions::find(&state, &uuid).await?.get_str("status") != Ok("pending") {
+    if sessions::find(&state, &uuid).await?.status != SessionStatus::Pending {
         return Err(not_pending());
     }
     let mut keys = Vec::new();
@@ -173,7 +163,7 @@ async fn store_and_mark_ready(
             .unwrap_or(DEFAULT_CONTENT_TYPE)
             .to_string();
         let name = names.claim(original);
-        let key = format!("{uuid}/{name}");
+        let key = file_names::object_key(uuid, &name);
         keys.push(key.clone());
         let budget = state.max_session_bytes - total;
         let size = storage::put_streamed(
@@ -187,7 +177,7 @@ async fn store_and_mark_ready(
         .map_err(
             |e| match e.chain().find_map(|c| c.downcast_ref::<PartError>()) {
                 Some(PartError::OverLimit) => ApiError::TooLarge("upload too large"),
-                Some(PartError::Multipart(_)) => ApiError::BadRequest("malformed multipart body"),
+                Some(PartError::Multipart(e)) => malformed(e),
                 None => {
                     tracing::error!("failed to store {key}: {e:#}");
                     ApiError::Internal
@@ -205,15 +195,19 @@ async fn store_and_mark_ready(
         return Err(ApiError::BadRequest("no files in upload"));
     }
 
-    let stored: Vec<_> = files
-        .iter()
-        .map(|f| doc! { "name": &f.name, "contentType": &f.content_type, "size": f.size as i64 })
-        .collect();
+    let stored = bson::to_bson(&files).map_err(|e| {
+        tracing::error!("failed to encode files of session {uuid}: {e}");
+        ApiError::Internal
+    })?;
     // Conditional on `pending`, so a session cancelled mid-upload never becomes ready.
     let updated = sessions::collection(state)
         .update_one(
-            doc! { "uuid": uuid, "status": "pending" },
-            doc! { "$set": { "status": "ready", "readyAt": DateTime::now(), "files": stored } },
+            doc! { "uuid": uuid, "status": SessionStatus::Pending.as_str() },
+            doc! { "$set": {
+                "status": SessionStatus::Ready.as_str(),
+                "readyAt": DateTime::now(),
+                "files": stored,
+            } },
         )
         .await
         .map_err(|e| {
@@ -269,6 +263,6 @@ fn not_pending() -> ApiError {
     ApiError::Conflict("session is not awaiting files")
 }
 
-fn malformed(_: MultipartError) -> ApiError {
+fn malformed(_: impl std::error::Error) -> ApiError {
     ApiError::BadRequest("malformed multipart body")
 }

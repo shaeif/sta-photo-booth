@@ -11,21 +11,14 @@ use axum::{
     http::{HeaderMap, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use mongodb::bson::Document;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     AppState,
-    sessions::{self, ApiError},
+    error::ApiError,
+    file_names,
+    sessions::{self, Session, SessionStatus, StoredFile},
 };
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PublicFile {
-    name: String,
-    content_type: String,
-    size: u64,
-}
 
 /// Body of `GET /public/sessions/{uuid}`: `{status: "pending"}` or
 /// `{status: "ready", fullName, files}`. A pending session's name and files
@@ -37,7 +30,7 @@ pub enum PublicSession {
     Ready {
         #[serde(rename = "fullName")]
         full_name: String,
-        files: Vec<PublicFile>,
+        files: Vec<StoredFile>,
     },
 }
 
@@ -49,8 +42,8 @@ pub async fn session(
     Ok(Json(match find_visible(&state, &raw_uuid).await? {
         Visible::Pending => PublicSession::Pending,
         Visible::Ready(session) => PublicSession::Ready {
-            full_name: session.get_str("fullName").unwrap_or_default().to_string(),
-            files: files(&session),
+            full_name: session.full_name,
+            files: session.files,
         },
     }))
 }
@@ -76,12 +69,12 @@ pub async fn file(
 ) -> Result<Response, ApiError> {
     let session = find_ready(&state, &raw_uuid).await?;
     // Only files recorded on the session are served, never arbitrary keys.
-    let file = files(&session)
-        .into_iter()
+    let file = session
+        .files
+        .iter()
         .find(|f| f.name == name)
         .ok_or(ApiError::NotFound(UNKNOWN_FILE))?;
-    let uuid = session.get_str("uuid").map_err(|_| ApiError::Internal)?;
-    let key = format!("{uuid}/{}", file.name);
+    let key = file_names::object_key(&session.uuid, &file.name);
 
     let range = headers
         .get(header::RANGE)
@@ -200,11 +193,11 @@ fn attachment(name: &str) -> String {
 /// What the public may know about a session.
 enum Visible {
     Pending,
-    Ready(Document),
+    Ready(Session),
 }
 
 /// Looks up a session the public may see. Every other session (unknown,
-/// expired, malformed UUID, `cancelled`, or any future status) is
+/// expired, malformed UUID, or `cancelled`) is
 /// [`hidden`], so the public routes never reveal which UUIDs exist.
 async fn find_visible(state: &AppState, raw_uuid: &str) -> Result<Visible, ApiError> {
     let session = sessions::find(state, raw_uuid)
@@ -213,16 +206,16 @@ async fn find_visible(state: &AppState, raw_uuid: &str) -> Result<Visible, ApiEr
             ApiError::NotFound(_) => hidden(),
             other => other,
         })?;
-    match session.get_str("status") {
-        Ok("pending") => Ok(Visible::Pending),
-        Ok("ready") => Ok(Visible::Ready(session)),
-        _ => Err(hidden()),
+    match session.status {
+        SessionStatus::Pending => Ok(Visible::Pending),
+        SessionStatus::Ready => Ok(Visible::Ready(session)),
+        SessionStatus::Cancelled => Err(hidden()),
     }
 }
 
 /// Like [`find_visible`], for routes that only make sense once files exist:
 /// a pending session is as hidden as an unknown one.
-async fn find_ready(state: &AppState, raw_uuid: &str) -> Result<Document, ApiError> {
+async fn find_ready(state: &AppState, raw_uuid: &str) -> Result<Session, ApiError> {
     match find_visible(state, raw_uuid).await? {
         Visible::Ready(session) => Ok(session),
         Visible::Pending => Err(hidden()),
@@ -232,24 +225,4 @@ async fn find_ready(state: &AppState, raw_uuid: &str) -> Result<Document, ApiErr
 /// The one 404 the public routes give for any session they won't show.
 fn hidden() -> ApiError {
     ApiError::NotFound(sessions::UNKNOWN_SESSION)
-}
-
-fn files(session: &Document) -> Vec<PublicFile> {
-    session
-        .get_array("files")
-        .map(|files| {
-            files
-                .iter()
-                .filter_map(|f| f.as_document())
-                .map(|f| PublicFile {
-                    name: f.get_str("name").unwrap_or_default().to_string(),
-                    content_type: f.get_str("contentType").unwrap_or_default().to_string(),
-                    size: f
-                        .get_i64("size")
-                        .or_else(|_| f.get_i32("size").map(i64::from))
-                        .unwrap_or_default() as u64,
-                })
-                .collect()
-        })
-        .unwrap_or_default()
 }

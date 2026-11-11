@@ -1,4 +1,5 @@
 pub mod config;
+mod error;
 mod file_names;
 mod full_name;
 mod health;

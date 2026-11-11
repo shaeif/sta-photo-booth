@@ -1,12 +1,14 @@
 //! Kiosk session API: `POST /api/kiosk/sessions` registers a new `pending`
 //! session; `GET /api/kiosk/sessions/{uuid}` reports its status;
 //! `POST /api/kiosk/sessions/{uuid}/cancel` is the operator's cancel.
+//!
+//! Also the session model shared by the other modules: [`Session`],
+//! [`SessionStatus`] and [`StoredFile`], as stored in the `sessions` collection.
 
 use axum::{
     Json,
     extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
-    response::{IntoResponse, Response},
 };
 use mongodb::{
     IndexModel,
@@ -15,17 +17,61 @@ use mongodb::{
     options::IndexOptions,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use uuid::Uuid;
 
-use crate::{AppState, full_name};
+use crate::{AppState, error::ApiError, full_name};
 
 pub const COLLECTION: &str = "sessions";
 
 /// Mongo's duplicate-key error code.
 const DUPLICATE_KEY: i32 = 11000;
 
-pub(crate) fn collection(state: &AppState) -> mongodb::Collection<Document> {
+/// Where a session is in its life: `pending` until TouchDesigner's upload
+/// makes it `ready`, or until the operator makes it `cancelled`. Both of
+/// those are terminal.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum SessionStatus {
+    Pending,
+    Ready,
+    Cancelled,
+}
+
+impl SessionStatus {
+    /// The value stored in (and matched against) the `status` field.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SessionStatus::Pending => "pending",
+            SessionStatus::Ready => "ready",
+            SessionStatus::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// A session document as read back from MongoDB (other fields are ignored).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    pub uuid: String,
+    pub full_name: String,
+    pub status: SessionStatus,
+    #[serde(default)]
+    pub files: Vec<StoredFile>,
+}
+
+/// One uploaded file, as recorded in the session's `files` and as shown in API
+/// responses. The object lives at [`file_names::object_key`]`(uuid, name)`.
+///
+/// [`file_names::object_key`]: crate::file_names::object_key
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct StoredFile {
+    pub name: String,
+    pub content_type: String,
+    pub size: u64,
+}
+
+pub(crate) fn collection(state: &AppState) -> mongodb::Collection<Session> {
     state.db.collection(COLLECTION)
 }
 
@@ -54,28 +100,7 @@ pub struct RegisterSession {
 pub struct SessionView {
     uuid: String,
     full_name: String,
-    status: &'static str,
-}
-
-pub enum ApiError {
-    NotFound(&'static str),
-    BadRequest(&'static str),
-    Conflict(&'static str),
-    TooLarge(&'static str),
-    Internal,
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        let (status, message) = match self {
-            ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
-            ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m),
-            ApiError::Conflict(m) => (StatusCode::CONFLICT, m),
-            ApiError::TooLarge(m) => (StatusCode::PAYLOAD_TOO_LARGE, m),
-            ApiError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
-        };
-        (status, Json(json!({ "error": message }))).into_response()
-    }
+    status: SessionStatus,
 }
 
 /// Parses a hyphenated UUID v4 and returns it in canonical lower-case form.
@@ -99,10 +124,11 @@ pub async fn register(
         full_name::parse(&req.full_name).ok_or(ApiError::BadRequest("invalid fullName"))?;
 
     let inserted = collection(&state)
+        .clone_with_type::<Document>()
         .insert_one(doc! {
             "uuid": &uuid,
             "fullName": &full_name,
-            "status": "pending",
+            "status": SessionStatus::Pending.as_str(),
             "files": [],
             "createdAt": DateTime::now(),
         })
@@ -123,31 +149,31 @@ pub async fn register(
         Json(SessionView {
             uuid,
             full_name,
-            status: "pending",
+            status: SessionStatus::Pending,
         }),
     ))
 }
 
 #[derive(Serialize)]
-pub struct SessionStatus {
+pub struct StatusView {
     uuid: String,
-    status: String,
+    status: SessionStatus,
 }
 
 /// `GET /api/kiosk/sessions/{uuid}` — the kiosk polls this while waiting.
 pub async fn status(
     State(state): State<AppState>,
     Path(raw_uuid): Path<String>,
-) -> Result<Json<SessionStatus>, ApiError> {
+) -> Result<Json<StatusView>, ApiError> {
     let session = find(&state, &raw_uuid).await?;
-    Ok(Json(SessionStatus {
-        uuid: session.get_str("uuid").unwrap_or_default().to_string(),
-        status: session.get_str("status").unwrap_or_default().to_string(),
+    Ok(Json(StatusView {
+        uuid: session.uuid,
+        status: session.status,
     }))
 }
 
 /// Looks a session up by its UUID; malformed UUIDs are simply unknown sessions.
-pub(crate) async fn find(state: &AppState, raw_uuid: &str) -> Result<Document, ApiError> {
+pub(crate) async fn find(state: &AppState, raw_uuid: &str) -> Result<Session, ApiError> {
     let uuid = parse_uuid_v4(raw_uuid).ok_or(ApiError::NotFound(UNKNOWN_SESSION))?;
     collection(state)
         .find_one(doc! { "uuid": &uuid })
@@ -165,7 +191,7 @@ pub(crate) const UNKNOWN_SESSION: &str = "unknown session";
 #[serde(rename_all = "camelCase")]
 pub struct CancelledSession {
     uuid: String,
-    status: &'static str,
+    status: SessionStatus,
     cancelled_at: String,
 }
 
@@ -176,18 +202,17 @@ pub async fn cancel(
     State(state): State<AppState>,
     Path(raw_uuid): Path<String>,
 ) -> Result<Json<CancelledSession>, ApiError> {
-    let uuid = find(&state, &raw_uuid)
-        .await?
-        .get_str("uuid")
-        .map_err(|_| ApiError::Internal)?
-        .to_string();
+    let uuid = find(&state, &raw_uuid).await?.uuid;
     let cancelled_at = DateTime::now();
     // Conditional on `pending`, so it can't race an upload that has just
     // marked the session ready (that upload's own update is conditional too).
     let result = collection(&state)
         .update_one(
-            doc! { "uuid": &uuid, "status": "pending" },
-            doc! { "$set": { "status": "cancelled", "cancelledAt": cancelled_at } },
+            doc! { "uuid": &uuid, "status": SessionStatus::Pending.as_str() },
+            doc! { "$set": {
+                "status": SessionStatus::Cancelled.as_str(),
+                "cancelledAt": cancelled_at,
+            } },
         )
         .await
         .map_err(|e| {
@@ -199,7 +224,7 @@ pub async fn cancel(
     }
     Ok(Json(CancelledSession {
         uuid,
-        status: "cancelled",
+        status: SessionStatus::Cancelled,
         cancelled_at: cancelled_at
             .try_to_rfc3339_string()
             .map_err(|_| ApiError::Internal)?,
