@@ -121,6 +121,28 @@ async fn a_second_upload_is_rejected_with_409_and_the_session_stays_ready() {
 }
 
 #[tokio::test]
+async fn an_upload_without_files_is_rejected_with_400_and_the_session_stays_pending() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+
+    let res = upload(&app, UUID, Form::new().text("fullName", "Sara Ahmed")).await;
+    assert_eq!(res.status(), 400);
+
+    let res = app
+        .client
+        .post(app.url(&format!("/sessions/{UUID}/files")))
+        .json(&json!({ "fullName": "Sara Ahmed" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 400);
+
+    let res = status(&app, UUID).await;
+    assert_eq!(res.json::<Value>().await.unwrap()["status"], "pending");
+    assert_eq!(upload(&app, UUID, sample_form()).await.status(), 200);
+}
+
+#[tokio::test]
 async fn status_accepts_the_uuid_in_upper_case() {
     let app = TestApp::spawn().await;
     register(&app, UUID).await;

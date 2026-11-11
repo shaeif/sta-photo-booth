@@ -45,7 +45,8 @@ A **single** `multipart/form-data` request containing everything for the session
 
 - one text field `fullName` — the name you received in the render request;
 - one or more file parts (we use the part name `files`), each with a filename and a
-  content type. Any file type is accepted.
+  content type. Any file type is accepted. A part without a filename counts as a form
+  field and is ignored, so make sure every file part has one.
 
 Example with curl:
 
@@ -62,6 +63,7 @@ request has been stored. Responses:
 | Status | Meaning | What to do |
 |---|---|---|
 | 200 | Stored; the visitor can download the files | — |
+| 400 | Not `multipart/form-data`, malformed, or no file parts | Fix the request |
 | 404 | Unknown session (wrong UUID, or older than 30 days) | Log; don't retry |
 | 409 | Session is not waiting for files: it was cancelled by the operator, or already uploaded | Log; don't retry |
 | 413 | Too large: more than 2 GB in total or more than 50 files (configurable) | Log; reduce output |
