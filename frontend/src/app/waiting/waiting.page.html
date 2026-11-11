@@ -22,5 +22,35 @@
     <p class="title">Creating your media…</p>
     <p class="hint">This can take a moment. Please wait here.</p>
   </div>
-  }
+  <!-- Operator only: hold for 3 s to cancel a stuck session (see README). Invisible on purpose. -->
+  <div
+    slot="fixed"
+    class="operator-corner"
+    data-testid="operator-corner"
+    aria-hidden="true"
+    (pointerdown)="pressStart($event)"
+    (pointerup)="pressEnd()"
+    (pointercancel)="pressEnd()"
+    (pointerleave)="pressEnd()"
+    (contextmenu)="$event.preventDefault()"
+  ></div>
+  @if (confirmingCancel()) {
+  <div slot="fixed" class="backdrop">
+    <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+      <p id="confirm-title" class="confirm-title">Cancel and restart?</p>
+      <p class="hint">This session will be cancelled and the kiosk returns to the start screen.</p>
+      @if (cancelFailed()) {
+      <p class="error" role="alert">Couldn’t cancel. Check the connection and try again.</p>
+      }
+      <div class="confirm-actions">
+        <button type="button" class="secondary" [disabled]="cancelling()" (click)="dismissCancel()">
+          Keep waiting
+        </button>
+        <button type="button" class="danger" [disabled]="cancelling()" (click)="confirmCancel()">
+          Cancel and restart
+        </button>
+      </div>
+    </div>
+  </div>
+  } }
 </ion-content>

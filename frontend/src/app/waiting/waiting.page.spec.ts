@@ -157,4 +157,142 @@ describe('Page 2 — waiting for files, then QR code', () => {
     await advance(10_000);
     http.expectNone(STATUS_URL);
   });
+
+  describe('operator cancel (hidden long-press in the top-left corner)', () => {
+    const CANCEL_URL = `/api/kiosk/sessions/${UUID}/cancel`;
+    const corner = () => screen().querySelector<HTMLElement>('[data-testid="operator-corner"]')!;
+    const confirmation = () => screen().querySelector<HTMLElement>('[role="alertdialog"]');
+    const button = (label: RegExp) =>
+      [...(confirmation()?.querySelectorAll('button') ?? [])].find((b) => label.test(b.textContent ?? ''));
+
+    // jsdom has no PointerEvent constructor; the handlers only need the event type.
+    const press = () => corner().dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    const release = () => corner().dispatchEvent(new Event('pointerup', { bubbles: true }));
+
+    async function longPress(): Promise<void> {
+      press();
+      await advance(3000);
+      release();
+      await advance(0);
+    }
+
+    it('opens a "Cancel and restart?" confirmation after holding the corner for 3 s', async () => {
+      press();
+      await advance(2000);
+      answerPoll('pending'); // polling carries on underneath
+      await advance(999);
+      expect(confirmation()).toBeNull();
+
+      await advance(1);
+      expect(confirmation()).not.toBeNull();
+      expect(confirmation()!.textContent).toContain('Cancel and restart?');
+      release();
+      await advance(0);
+      expect(confirmation()).not.toBeNull();
+    });
+
+    it('does nothing for a press shorter than 3 s, nor for taps adding up to more', async () => {
+      press();
+      await advance(2999);
+      release();
+      answerPoll('pending');
+      await advance(10_000);
+      http.match(STATUS_URL).forEach((r) => r.flush({ uuid: UUID, status: 'pending' }));
+      expect(confirmation()).toBeNull();
+
+      for (let i = 0; i < 4; i++) {
+        press();
+        await advance(1000);
+        release();
+      }
+      await advance(5000);
+      expect(confirmation()).toBeNull();
+      http.expectNone({ method: 'POST', url: CANCEL_URL });
+      expect(screen().textContent).toMatch(/creating your media/i);
+    });
+
+    it('does nothing when the finger slides off the corner before 3 s', async () => {
+      press();
+      await advance(1000);
+      corner().dispatchEvent(new Event('pointerleave'));
+      await advance(5000);
+      expect(confirmation()).toBeNull();
+    });
+
+    it('dismissing the confirmation keeps waiting without cancelling', async () => {
+      await longPress();
+      button(/keep waiting/i)!.click();
+      await advance(0);
+
+      expect(confirmation()).toBeNull();
+      http.expectNone({ method: 'POST', url: CANCEL_URL });
+      expect(router.url).toBe(`/waiting/${UUID}`);
+      // Still polling, and the QR code still appears when the files arrive.
+      http.expectOne(STATUS_URL).flush({ uuid: UUID, status: 'ready' });
+      harness.detectChanges();
+      expect(qr()).not.toBeNull();
+    });
+
+    it('confirming cancels the session, then returns to a cleared page 1', async () => {
+      await longPress();
+      button(/cancel and restart/i)!.click();
+      await advance(0);
+
+      const cancel = http.expectOne({ method: 'POST', url: CANCEL_URL });
+      expect(router.url).toBe(`/waiting/${UUID}`); // only once the backend has cancelled it
+      cancel.flush({ uuid: UUID, status: 'cancelled', cancelledAt: '2026-11-12T10:00:00Z' });
+      await advance(0);
+
+      expect(router.url).toBe('/');
+      expect(screen().querySelector<HTMLInputElement>('input[name="fullName"]')!.value).toBe('');
+      http.match(STATUS_URL); // a poll already in flight is simply abandoned
+      await advance(120_000);
+      http.expectNone(STATUS_URL);
+    });
+
+    it('still returns to page 1 when the session was already ready or cancelled (409) or is gone (404)', async () => {
+      for (const [status, statusText] of [
+        [409, 'Conflict'],
+        [404, 'Not Found'],
+      ] as const) {
+        await harness.navigateByUrl(`/waiting/${UUID}`);
+        await longPress();
+        button(/cancel and restart/i)!.click();
+        http.expectOne(CANCEL_URL).flush({ error: 'x' }, { status, statusText });
+        await advance(0);
+        expect(router.url).toBe('/');
+        http.match(STATUS_URL);
+      }
+    });
+
+    it('stays on the confirmation with an error when the cancel fails, and can be retried', async () => {
+      await longPress();
+      button(/cancel and restart/i)!.click();
+      http.expectOne(CANCEL_URL).error(new ProgressEvent('error'));
+      await advance(0);
+
+      expect(router.url).toBe(`/waiting/${UUID}`);
+      expect(confirmation()!.textContent).toMatch(/couldn.t cancel/i);
+
+      button(/cancel and restart/i)!.click();
+      http.expectOne(CANCEL_URL).flush({ error: 'boom' }, { status: 500, statusText: 'Server Error' });
+      await advance(0);
+      expect(router.url).toBe(`/waiting/${UUID}`);
+
+      button(/cancel and restart/i)!.click();
+      http.expectOne(CANCEL_URL).flush({ uuid: UUID, status: 'cancelled', cancelledAt: '2026-11-12T10:00:00Z' });
+      await advance(0);
+      expect(router.url).toBe('/');
+    });
+
+    it('ignores a second tap on "Cancel and restart" while the first is in flight', async () => {
+      await longPress();
+      button(/cancel and restart/i)!.click();
+      harness.detectChanges();
+      button(/cancel and restart/i)!.click();
+      http.expectOne(CANCEL_URL).flush({ uuid: UUID, status: 'cancelled', cancelledAt: '2026-11-12T10:00:00Z' });
+      await advance(0);
+      expect(router.url).toBe('/');
+    });
+  });
 });

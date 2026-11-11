@@ -24,6 +24,11 @@ export class KioskApi {
     return this.http.get<{ uuid: string; status: SessionStatus }>(`/api/kiosk/sessions/${uuid}`);
   }
 
+  /** Operator cancel from page 2: `pending` → `cancelled` (409 if already ready/cancelled). */
+  cancelSession(uuid: string): Observable<void> {
+    return this.http.post(`/api/kiosk/sessions/${uuid}/cancel`, null).pipe(map(() => undefined));
+  }
+
   /**
    * Render request: asks TouchDesigner to produce media for a registered session.
    * Same origin via Caddy (`/td/render` → `TD_BASE_URL` + `/render`), which replies 202.

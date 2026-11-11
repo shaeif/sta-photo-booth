@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, type OnInit, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { IonContent } from '@ionic/angular';
@@ -11,6 +12,8 @@ import { qrModules } from './qr';
 export const POLL_INTERVAL_MS = 2000;
 /** How long the QR code stays up without interaction before the kiosk resets. */
 export const QR_TIMEOUT_MS = 60_000;
+/** How long the operator holds the hidden top-left corner to bring up "Cancel and restart?". */
+export const LONG_PRESS_MS = 3000;
 
 /** Quiet zone around the QR code, in modules (the QR spec asks for 4). */
 const QR_MARGIN = 4;
@@ -43,14 +46,57 @@ export class WaitingPage implements OnInit {
     };
   });
 
+  /** The operator's "Cancel and restart?" confirmation is showing. */
+  readonly confirmingCancel = signal(false);
+  readonly cancelling = signal(false);
+  readonly cancelFailed = signal(false);
+
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private longPressTimer: ReturnType<typeof setTimeout> | undefined;
   private destroyed = false;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       clearTimeout(this.timer);
+      clearTimeout(this.longPressTimer);
     });
+  }
+
+  /** Operator corner: a press held for `LONG_PRESS_MS` opens the cancel confirmation. */
+  pressStart(event: Event): void {
+    event.preventDefault(); // no iOS text selection / callout on a long touch
+    clearTimeout(this.longPressTimer);
+    this.longPressTimer = setTimeout(() => this.confirmingCancel.set(true), LONG_PRESS_MS);
+  }
+
+  /** "Cancel and restart": cancels the session on the backend, then back to page 1. */
+  confirmCancel(): void {
+    if (this.cancelling()) return;
+    this.cancelling.set(true);
+    this.cancelFailed.set(false);
+    this.api.cancelSession(this.uuid()).subscribe({
+      next: () => this.done(),
+      error: (err: unknown) => {
+        // 409 (already ready/cancelled) or 404 (gone): nothing left to cancel, so restart anyway.
+        if (err instanceof HttpErrorResponse && (err.status === 409 || err.status === 404)) {
+          this.done();
+          return;
+        }
+        this.cancelling.set(false);
+        this.cancelFailed.set(true);
+      },
+    });
+  }
+
+  dismissCancel(): void {
+    this.confirmingCancel.set(false);
+    this.cancelFailed.set(false);
+  }
+
+  /** Releasing (or sliding off) the corner before the threshold does nothing. */
+  pressEnd(): void {
+    clearTimeout(this.longPressTimer);
   }
 
   ngOnInit(): void {

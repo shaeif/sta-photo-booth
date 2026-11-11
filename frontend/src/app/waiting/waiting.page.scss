@@ -60,6 +60,87 @@
   min-width: 320px;
 }
 
+// Operator-only hidden target (top-left). Big enough to hit blind, invisible, and
+// immune to iOS long-touch side effects (text selection, callout, scrolling).
+.operator-corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 120px;
+  height: 120px;
+  z-index: 10;
+  background: transparent;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 55%);
+}
+
+.confirm {
+  max-width: 640px;
+  padding: 40px;
+  border-radius: 24px;
+  background: var(--ion-background-color, #fff);
+  color: var(--ion-text-color, #000);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  text-align: center;
+}
+
+.confirm-title {
+  font-size: clamp(28px, 4vw, 40px);
+  font-weight: 700;
+  margin: 0;
+}
+
+.error {
+  color: var(--ion-color-danger);
+  font-size: 22px;
+  margin: 0;
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  justify-content: center;
+
+  button {
+    font-size: 24px;
+    font-weight: 700;
+    min-height: 72px;
+    padding: 16px 32px;
+    border: none;
+    border-radius: 16px;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+  }
+
+  .secondary {
+    background: var(--ion-color-light);
+    color: var(--ion-color-light-contrast);
+  }
+
+  .danger {
+    background: var(--ion-color-danger);
+    color: var(--ion-color-danger-contrast);
+  }
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
