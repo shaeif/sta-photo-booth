@@ -5,7 +5,9 @@ mod support;
 
 use reqwest::{
     Response,
-    header::{ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE},
+    header::{
+        ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, RANGE,
+    },
     multipart::{Form, Part},
 };
 use serde_json::{Value, json};
@@ -32,11 +34,18 @@ async fn ready_session(app: &TestApp) {
 
     let form = Form::new()
         .text("fullName", "Sara Ahmed")
-        .part("files", part(PORTRAIT.to_vec(), "portrait.png", "image/png"))
+        .part(
+            "files",
+            part(PORTRAIT.to_vec(), "portrait.png", "image/png"),
+        )
         .part("files", part(video_bytes(), "clip.mp4", "video/mp4"))
         .part(
             "files",
-            part(b"tarball".to_vec(), "render data.tar.gz", "application/gzip"),
+            part(
+                b"tarball".to_vec(),
+                "render data.tar.gz",
+                "application/gzip",
+            ),
         );
     let res = app
         .client
@@ -59,7 +68,7 @@ async fn get(app: &TestApp, path: &str) -> Response {
     app.client.get(app.url(path)).send().await.unwrap()
 }
 
-fn header<'a>(res: &'a Response, name: impl reqwest::header::AsHeaderName) -> &'a str {
+fn header(res: &Response, name: impl reqwest::header::AsHeaderName) -> &str {
     res.headers()
         .get(name)
         .map(|v| v.to_str().unwrap())
@@ -95,14 +104,110 @@ async fn each_file_downloads_byte_identical_with_its_content_type_and_length() {
     for (path, content_type, bytes) in [
         ("portrait.png", "image/png", PORTRAIT.to_vec()),
         ("clip.mp4", "video/mp4", video_bytes()),
-        ("render%20data.tar.gz", "application/gzip", b"tarball".to_vec()),
+        (
+            "render%20data.tar.gz",
+            "application/gzip",
+            b"tarball".to_vec(),
+        ),
     ] {
         let res = get(&app, &format!("/public/sessions/{UUID}/files/{path}")).await;
         assert_eq!(res.status(), 200, "{path}");
         assert_eq!(header(&res, CONTENT_TYPE), content_type, "{path}");
-        assert_eq!(header(&res, CONTENT_LENGTH), bytes.len().to_string(), "{path}");
+        assert_eq!(
+            header(&res, CONTENT_LENGTH),
+            bytes.len().to_string(),
+            "{path}"
+        );
         assert_eq!(header(&res, ACCEPT_RANGES), "bytes", "{path}");
         assert_eq!(header(&res, CONTENT_DISPOSITION), "", "{path} shows inline");
-        assert!(res.bytes().await.unwrap() == bytes, "{path} is byte-identical");
+        assert!(
+            res.bytes().await.unwrap() == bytes,
+            "{path} is byte-identical"
+        );
+    }
+}
+
+async fn get_range(app: &TestApp, path: &str, range: &str) -> Response {
+    app.client
+        .get(app.url(path))
+        .header(RANGE, range)
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn range_requests_return_206_with_just_the_requested_bytes() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+    let video = video_bytes();
+    let path = format!("/public/sessions/{UUID}/files/clip.mp4");
+
+    // iOS Safari probes with `bytes=0-1` before it will play a video inline,
+    // then asks for open-ended and suffix ranges while seeking.
+    for (range, start, end) in [
+        ("bytes=0-1", 0, 1),
+        ("bytes=1000-1999", 1000, 1999),
+        ("bytes=1048000-", 1048000, 1048575),
+        ("bytes=-10", 1048566, 1048575),
+    ] {
+        let res = get_range(&app, &path, range).await;
+        assert_eq!(res.status(), 206, "{range}");
+        assert_eq!(header(&res, CONTENT_TYPE), "video/mp4", "{range}");
+        assert_eq!(
+            header(&res, CONTENT_RANGE),
+            format!("bytes {start}-{end}/1048576"),
+            "{range}"
+        );
+        assert_eq!(
+            header(&res, CONTENT_LENGTH),
+            (end - start + 1).to_string(),
+            "{range}"
+        );
+        assert!(
+            res.bytes().await.unwrap() == video[start..=end],
+            "{range} returns those bytes"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_range_past_the_end_is_416() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+
+    let path = format!("/public/sessions/{UUID}/files/clip.mp4");
+    let res = get_range(&app, &path, "bytes=2000000-").await;
+    assert_eq!(res.status(), 416);
+    assert_eq!(header(&res, CONTENT_RANGE), "bytes */1048576");
+}
+
+#[tokio::test]
+async fn download_1_asks_the_browser_to_save_the_file_under_its_name() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+
+    let res = get(
+        &app,
+        &format!("/public/sessions/{UUID}/files/render%20data.tar.gz?download=1"),
+    )
+    .await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(
+        header(&res, CONTENT_DISPOSITION),
+        "attachment; filename=\"render data.tar.gz\"; filename*=UTF-8''render%20data.tar.gz"
+    );
+    assert_eq!(header(&res, CONTENT_TYPE), "application/gzip");
+    assert!(res.bytes().await.unwrap() == b"tarball"[..]);
+}
+
+#[tokio::test]
+async fn files_not_in_the_session_are_404() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+
+    for name in ["nope.png", "..%2Fother", "%2E%2E"] {
+        let res = get(&app, &format!("/public/sessions/{UUID}/files/{name}")).await;
+        assert_eq!(res.status(), 404, "{name}");
     }
 }

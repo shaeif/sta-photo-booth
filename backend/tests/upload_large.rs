@@ -50,7 +50,9 @@ async fn a_160_mib_video_uploads_without_buffering_the_whole_file() {
         .file_name("big.mp4")
         .mime_str("video/mp4")
         .unwrap();
-    let form = Form::new().text("fullName", "Sara Ahmed").part("files", video);
+    let form = Form::new()
+        .text("fullName", "Sara Ahmed")
+        .part("files", video);
     let res = app
         .client
         .post(app.url(&format!("/sessions/{UUID}/files")))
