@@ -108,14 +108,28 @@ export class WaitingPage implements OnInit {
     void this.router.navigateByUrl('/');
   }
 
-  /** Polls until `ready`, with no automatic timeout (the operator cancels a stuck session). */
+  /**
+   * Polls until `ready`, with no automatic timeout (the operator cancels a stuck session).
+   * A session that was cancelled (e.g. from another tab) or no longer exists (404) has
+   * nothing left to wait for, so the kiosk goes back to page 1.
+   */
   private schedulePoll(): void {
     if (this.destroyed) return;
     this.timer = setTimeout(() => {
       this.api.sessionStatus(this.uuid()).subscribe({
-        next: ({ status }) => (status === 'ready' ? this.showQr() : this.schedulePoll()),
-        // A failed poll (network blip, backend restart) is retried on the next tick.
-        error: () => this.schedulePoll(),
+        next: ({ status }) => {
+          if (status === 'ready') this.showQr();
+          else if (status === 'cancelled') this.done();
+          else this.schedulePoll();
+        },
+        error: (err: unknown) => {
+          if (err instanceof HttpErrorResponse && err.status === 404) {
+            this.done();
+            return;
+          }
+          // A failed poll (network blip, backend restart) is retried on the next tick.
+          this.schedulePoll();
+        },
       });
     }, POLL_INTERVAL_MS);
   }

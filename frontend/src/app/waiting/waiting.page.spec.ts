@@ -152,6 +152,30 @@ describe('Page 2 — waiting for files, then QR code', () => {
     expect(screen().querySelector('input[name="fullName"]')).not.toBeNull();
   });
 
+  it('stops polling and returns to a cleared page 1 when the session was cancelled elsewhere', async () => {
+    await advance(2000);
+    answerPoll('pending');
+    await advance(2000);
+    http.expectOne(STATUS_URL).flush({ uuid: UUID, status: 'cancelled' });
+    await advance(0);
+
+    expect(router.url).toBe('/');
+    expect(screen().querySelector<HTMLInputElement>('input[name="fullName"]')!.value).toBe('');
+    await advance(120_000);
+    http.expectNone(STATUS_URL);
+  });
+
+  it('stops polling and returns to a cleared page 1 when the session is gone (404)', async () => {
+    await advance(2000);
+    http.expectOne(STATUS_URL).flush({ error: 'unknown session' }, { status: 404, statusText: 'Not Found' });
+    await advance(0);
+
+    expect(router.url).toBe('/');
+    expect(screen().querySelector<HTMLInputElement>('input[name="fullName"]')!.value).toBe('');
+    await advance(120_000);
+    http.expectNone(STATUS_URL);
+  });
+
   it('stops polling when the kiosk leaves page 2', async () => {
     await harness.navigateByUrl('/');
     await advance(10_000);
