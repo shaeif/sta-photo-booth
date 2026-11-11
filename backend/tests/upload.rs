@@ -90,3 +90,42 @@ async fn a_registered_session_is_pending_until_its_files_are_uploaded_then_ready
         json!({ "uuid": UUID, "status": "ready" })
     );
 }
+
+#[tokio::test]
+async fn unknown_sessions_are_404_for_status_and_upload() {
+    let app = TestApp::spawn().await;
+
+    for uuid in [UUID, "not-a-uuid"] {
+        let res = status(&app, uuid).await;
+        assert_eq!(res.status(), 404, "status of {uuid}");
+
+        let res = upload(&app, uuid, sample_form()).await;
+        assert_eq!(res.status(), 404, "upload to {uuid}");
+    }
+}
+
+#[tokio::test]
+async fn a_second_upload_is_rejected_with_409_and_the_session_stays_ready() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+    assert_eq!(upload(&app, UUID, sample_form()).await.status(), 200);
+
+    let res = upload(&app, UUID, sample_form()).await;
+    assert_eq!(res.status(), 409);
+
+    let res = status(&app, UUID).await;
+    assert_eq!(
+        res.json::<Value>().await.unwrap(),
+        json!({ "uuid": UUID, "status": "ready" })
+    );
+}
+
+#[tokio::test]
+async fn status_accepts_the_uuid_in_upper_case() {
+    let app = TestApp::spawn().await;
+    register(&app, UUID).await;
+
+    let res = status(&app, &UUID.to_uppercase()).await;
+    assert_eq!(res.status(), 200);
+    assert_eq!(res.json::<Value>().await.unwrap()["status"], "pending");
+}
