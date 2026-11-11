@@ -6,6 +6,8 @@ Spec: `.scratch/sta-photo-booth/spec.md`.
 - `backend/` — Rust/Axum API (MongoDB for sessions, MinIO for files)
 - `frontend/` — Ionic Angular web app (served by Caddy as static files)
 - `Caddyfile`, `docker-compose.yml` — the whole stack
+- `dev/fake-touchdesigner/` — dev-only stand-in for TouchDesigner (Compose profile `dev`)
+- `docs/touchdesigner.md` — hand-off note for the TouchDesigner developer (render + upload contracts)
 
 ## Run the stack
 
@@ -14,8 +16,8 @@ cp .env.example .env      # then edit; every setting is documented there
 docker compose up --build
 ```
 
-Caddy serves the app and proxies `/api/*` and `/public/*` to the backend, all on one
-origin. With the example `.env` open <http://localhost:18080/> for the kiosk name-entry
+Caddy serves the app and proxies `/api/*` and `/public/*` to the backend and `/td/*` to
+TouchDesigner (`TD_BASE_URL`), all on one origin. With the example `.env` open <http://localhost:18080/> for the kiosk name-entry
 screen (page 1). `GET /api/health` reports whether the backend can reach MongoDB and
 MinIO.
 
@@ -23,7 +25,13 @@ The full-name rule (trimmed, 1–60 characters, Unicode letters/marks, spaces, h
 apostrophes `'` or `’`) lives in two places that must stay in step:
 `backend/src/full_name.rs` and `frontend/src/app/name-entry/full-name.ts`.
 
-Production: set `SITE_DOMAIN`, leave `CADDY_SITE_ADDRESS` unset (Caddy then gets a
+The example `.env` sets `COMPOSE_PROFILES=dev` and points `TD_BASE_URL` at the **fake
+TouchDesigner**: after a render request it waits `FAKE_TD_DELAY_MS` (default 5 s) and then
+uploads a PNG, an H.264 MP4 and a `.tar.gz` for that session to the backend, so the
+whole flow can be demoed without the installation (`docker compose logs fake-touchdesigner`
+shows each render and upload result).
+
+Production: clear `COMPOSE_PROFILES`, set `TD_BASE_URL` to the real TouchDesigner, set `SITE_DOMAIN`, leave `CADDY_SITE_ADDRESS` unset (Caddy then gets a
 Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
 `CADDY_HTTPS_PORT=443`.
 
@@ -33,10 +41,11 @@ Let's Encrypt certificate for the domain) and use `CADDY_HTTP_PORT=80`,
 |---|---|---|
 | Seam A — backend HTTP API against real MongoDB + MinIO containers | `cd backend && cargo test` | Docker |
 | Seam B — web app components with faked HTTP and clock | `cd frontend && npm test` | Node 22.22+ (`npm ci` first) |
+| Fake TouchDesigner contract (dev tool) | `cd dev/fake-touchdesigner && npm test` | Node 22 (no deps) |
 
 ## Local development without Docker for the app
 
 ```sh
-docker compose up -d mongodb minio backend   # backend on 127.0.0.1:18000
-cd frontend && npm start                     # http://localhost:14400, proxies /api and /public
+docker compose up -d mongodb minio backend fake-touchdesigner   # backend 127.0.0.1:18000, fake TD 127.0.0.1:18980
+cd frontend && npm start   # http://localhost:14400, proxies /api, /public and /td
 ```
