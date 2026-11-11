@@ -45,8 +45,6 @@ impl TestApp {
 
         let config = Config {
             bind_addr: "127.0.0.1:0".parse().unwrap(),
-            site_domain: "sta.test".into(),
-            td_base_url: "http://127.0.0.1:1".into(),
             mongo_uri: format!("mongodb://127.0.0.1:{mongo_port}"),
             mongo_db: "sta_test".into(),
             s3_endpoint: format!("http://127.0.0.1:{minio_port}"),

@@ -31,8 +31,6 @@ services:
     depends_on: [mongodb, minio]
     environment:
       BIND_ADDR: 0.0.0.0:8080
-      SITE_DOMAIN: ${SITE_DOMAIN}
-      TD_BASE_URL: ${TD_BASE_URL}
       MAX_SESSION_BYTES: ${MAX_SESSION_BYTES:-2147483648}
       MAX_SESSION_FILES: ${MAX_SESSION_FILES:-50}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}

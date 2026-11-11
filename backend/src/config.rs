@@ -9,10 +9,6 @@ use anyhow::{Context, Result};
 pub struct Config {
     /// `BIND_ADDR` — address the HTTP server listens on (the VPN interface in production).
     pub bind_addr: SocketAddr,
-    /// `SITE_DOMAIN` — public domain served by Caddy (used to build download links).
-    pub site_domain: String,
-    /// `TD_BASE_URL` — TouchDesigner's base URL on the VPN.
-    pub td_base_url: String,
     /// `MONGODB_URI`, `MONGODB_DB`
     pub mongo_uri: String,
     pub mongo_db: String,
@@ -33,8 +29,6 @@ impl Config {
     pub fn from_env() -> Result<Config> {
         Ok(Config {
             bind_addr: parse("BIND_ADDR", "0.0.0.0:8080")?,
-            site_domain: required("SITE_DOMAIN")?,
-            td_base_url: required("TD_BASE_URL")?,
             mongo_uri: required("MONGODB_URI")?,
             mongo_db: optional("MONGODB_DB", "sta"),
             s3_endpoint: required("S3_ENDPOINT")?,
