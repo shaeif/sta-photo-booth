@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: done
 
 # Spec: STA — kiosk name entry, TouchDesigner render hand-off, QR download
 
