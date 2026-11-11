@@ -7,7 +7,9 @@ edition = "2024"
 anyhow = "1.0.104"
 aws-config = "1.13.2"
 aws-sdk-s3 = "1.159.0"
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["multipart"] }
+bytes = "1.12.1"
+futures-util = "0.3.34"
 mongodb = "3.10.0"
 regex = "1.13.1"
 serde = { version = "1.0.229", features = ["derive"] }
@@ -18,5 +20,6 @@ tracing-subscriber = "0.3.23"
 uuid = "1.29.2"
 
 [dev-dependencies]
-reqwest = { version = "0.13.5", features = ["json"] }
+futures-util = "0.3.34"
+reqwest = { version = "0.13.5", features = ["json", "multipart", "stream"] }
 testcontainers = "0.28.0"

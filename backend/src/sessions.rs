@@ -1,8 +1,9 @@
-//! Kiosk session API: `POST /api/kiosk/sessions` registers a new `pending` session.
+//! Kiosk session API: `POST /api/kiosk/sessions` registers a new `pending`
+//! session; `GET /api/kiosk/sessions/{uuid}` reports its status.
 
 use axum::{
     Json,
-    extract::{State, rejection::JsonRejection},
+    extract::{Path, State, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -23,7 +24,7 @@ pub const COLLECTION: &str = "sessions";
 /// Mongo's duplicate-key error code.
 const DUPLICATE_KEY: i32 = 11000;
 
-fn collection(state: &AppState) -> mongodb::Collection<Document> {
+pub(crate) fn collection(state: &AppState) -> mongodb::Collection<Document> {
     state.db.collection(COLLECTION)
 }
 
@@ -56,6 +57,7 @@ pub struct SessionView {
 }
 
 pub enum ApiError {
+    NotFound(&'static str),
     BadRequest(&'static str),
     Conflict(&'static str),
     Internal,
@@ -65,6 +67,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, message) = match self {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m),
+            ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m),
             ApiError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "internal error"),
         };
@@ -73,7 +76,7 @@ impl IntoResponse for ApiError {
 }
 
 /// Parses a hyphenated UUID v4 and returns it in canonical lower-case form.
-fn parse_uuid_v4(raw: &str) -> Option<String> {
+pub(crate) fn parse_uuid_v4(raw: &str) -> Option<String> {
     let is_hyphenated = raw.len() == 36;
     match Uuid::try_parse(raw) {
         Ok(uuid) if is_hyphenated && uuid.get_version_num() == 4 => {
@@ -121,6 +124,39 @@ pub async fn register(
         }),
     ))
 }
+
+#[derive(Serialize)]
+pub struct SessionStatus {
+    uuid: String,
+    status: String,
+}
+
+/// `GET /api/kiosk/sessions/{uuid}` — the kiosk polls this while waiting.
+pub async fn status(
+    State(state): State<AppState>,
+    Path(raw_uuid): Path<String>,
+) -> Result<Json<SessionStatus>, ApiError> {
+    let session = find(&state, &raw_uuid).await?;
+    Ok(Json(SessionStatus {
+        uuid: session.get_str("uuid").unwrap_or_default().to_string(),
+        status: session.get_str("status").unwrap_or_default().to_string(),
+    }))
+}
+
+/// Looks a session up by its UUID; malformed UUIDs are simply unknown sessions.
+pub(crate) async fn find(state: &AppState, raw_uuid: &str) -> Result<Document, ApiError> {
+    let uuid = parse_uuid_v4(raw_uuid).ok_or(ApiError::NotFound(UNKNOWN_SESSION))?;
+    collection(state)
+        .find_one(doc! { "uuid": &uuid })
+        .await
+        .map_err(|e| {
+            tracing::error!("failed to look up session {uuid}: {e}");
+            ApiError::Internal
+        })?
+        .ok_or(ApiError::NotFound(UNKNOWN_SESSION))
+}
+
+pub(crate) const UNKNOWN_SESSION: &str = "unknown session";
 
 fn is_duplicate_key(e: &mongodb::error::Error) -> bool {
     matches!(

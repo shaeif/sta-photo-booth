@@ -3,10 +3,12 @@ mod full_name;
 mod health;
 mod sessions;
 mod storage;
+mod upload;
 
 use anyhow::Result;
 use axum::{
     Router,
+    extract::DefaultBodyLimit,
     routing::{get, post},
 };
 
@@ -38,5 +40,13 @@ pub async fn build_app(config: Config) -> Result<Router> {
     Ok(Router::new()
         .route("/api/health", get(health::health))
         .route("/api/kiosk/sessions", post(sessions::register))
+        .route("/api/kiosk/sessions/{uuid}", get(sessions::status))
+        // TouchDesigner's upload, on the backend's VPN address (never via Caddy).
+        // Bodies are streamed, so axum's 2 MB default body limit is lifted here;
+        // per-session limits are enforced while streaming (ticket 08).
+        .route(
+            "/sessions/{uuid}/files",
+            post(upload::upload).layer(DefaultBodyLimit::disable()),
+        )
         .with_state(state))
 }
