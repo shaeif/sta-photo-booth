@@ -86,3 +86,23 @@ async fn a_ready_session_lists_the_visitors_name_and_files() {
         })
     );
 }
+
+#[tokio::test]
+async fn each_file_downloads_byte_identical_with_its_content_type_and_length() {
+    let app = TestApp::spawn().await;
+    ready_session(&app).await;
+
+    for (path, content_type, bytes) in [
+        ("portrait.png", "image/png", PORTRAIT.to_vec()),
+        ("clip.mp4", "video/mp4", video_bytes()),
+        ("render%20data.tar.gz", "application/gzip", b"tarball".to_vec()),
+    ] {
+        let res = get(&app, &format!("/public/sessions/{UUID}/files/{path}")).await;
+        assert_eq!(res.status(), 200, "{path}");
+        assert_eq!(header(&res, CONTENT_TYPE), content_type, "{path}");
+        assert_eq!(header(&res, CONTENT_LENGTH), bytes.len().to_string(), "{path}");
+        assert_eq!(header(&res, ACCEPT_RANGES), "bytes", "{path}");
+        assert_eq!(header(&res, CONTENT_DISPOSITION), "", "{path} shows inline");
+        assert!(res.bytes().await.unwrap() == bytes, "{path} is byte-identical");
+    }
+}
