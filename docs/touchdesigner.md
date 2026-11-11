@@ -66,10 +66,24 @@ request has been stored. Responses:
 | 400 | Not `multipart/form-data`, malformed, or no file parts | Fix the request |
 | 404 | Unknown session (wrong UUID, or older than 30 days) | Log; don't retry |
 | 409 | Session is not waiting for files: it was cancelled by the operator, or already uploaded | Log; don't retry |
-| 413 | Too large: more than 2 GB in total or more than 50 files (configurable) | Log; reduce output |
+| 413 | Too large: more than 2 GB of file data in total, or more than 50 files (both configurable) | Log; reduce output, then you may resend |
 | 5xx / network error | Nothing was kept; the session is still waiting | Retry the whole upload |
 
 Error responses carry a JSON body `{"error": "..."}` worth logging.
+
+**Uploads are all or nothing.** If an upload fails for any reason — 400, 413, a dropped
+connection, a server error — every file it had already stored is deleted and the session
+stays waiting for files, so you can always resend the complete set to the same URL. Only a
+200 means anything was kept.
+
+**About 413:** the size limit counts the bytes of the file parts (not the `fullName` field
+or multipart overhead). It is checked while the body streams in, so the backend answers
+413 as soon as the total crosses the limit — or as soon as the 51st file part starts —
+without reading the rest. Your HTTP client may therefore see the 413 before it has
+finished sending, or, with some clients, only a connection reset/broken pipe while
+sending; treat both the same way (the session is still waiting and nothing was kept).
+The current limits are the backend's `MAX_SESSION_BYTES` and `MAX_SESSION_FILES` settings;
+ask us if your output needs more.
 
 Operator cancellations are **not** sent to TouchDesigner; you'll simply get a 409 when
 uploading for a cancelled session.
@@ -82,7 +96,12 @@ uploading for a cancelled session.
   are served exactly as uploaded; we don't transcode.
 - **Images:** PNG or JPEG preview inline on phones. Other file types are offered as a
   plain download.
-- File names are sanitised and made unique per session, so any name is fine.
+- File names are sanitised and made unique per session, so any name is fine: path
+  separators (`/`, `\`), control characters and `<>:"|?*` become `_`, leading dots and
+  surrounding spaces are dropped, names are cut to 200 characters (keeping the
+  extension), and a repeated name gets a counter (`clip.mp4`, `clip (2).mp4`, …). The
+  200 response lists the names as stored. Visitors see these names, so plain readable
+  names such as `portrait.png` work best.
 
 ## Trying it without the installation
 

@@ -211,3 +211,47 @@ async fn files_not_in_the_session_are_404() {
         assert_eq!(res.status(), 404, "{name}");
     }
 }
+
+#[tokio::test]
+async fn files_are_served_under_their_stored_names_not_the_uploaded_ones() {
+    let app = TestApp::spawn().await;
+    let res = app
+        .client
+        .post(app.url("/api/kiosk/sessions"))
+        .json(&json!({ "uuid": UUID, "fullName": "Sara Ahmed" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 201);
+    let form = Form::new()
+        .part("files", part(b"one".to_vec(), "photo.png", "image/png"))
+        .part("files", part(b"two".to_vec(), "photo.png", "image/png"));
+    let res = app
+        .client
+        .post(app.url(&format!("/sessions/{UUID}/files")))
+        .multipart(form)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+
+    let listed: Value = get(&app, &format!("/public/sessions/{UUID}"))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let names: Vec<&str> = listed["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1], "duplicate uploads get distinct names");
+
+    for (name, bytes) in names.iter().zip([&b"one"[..], &b"two"[..]]) {
+        let res = get(&app, &format!("/public/sessions/{UUID}/files/{name}")).await;
+        assert_eq!(res.status(), 200, "{name}");
+        assert!(res.bytes().await.unwrap() == bytes, "{name}");
+    }
+}

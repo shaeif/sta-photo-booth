@@ -186,6 +186,42 @@ impl StreamedUpload<'_> {
     }
 }
 
+/// Deletes `keys` from `bucket` (missing keys are not an error), and aborts any
+/// unfinished multipart upload to them. Failures are logged, not returned:
+/// this is best-effort cleanup after a failed request.
+pub async fn delete_all(s3: &Client, bucket: &str, keys: &[String]) {
+    for key in keys {
+        if let Err(err) = s3.delete_object().bucket(bucket).key(key).send().await {
+            tracing::warn!("failed to delete {key}: {err}");
+        }
+        let uploads = match s3
+            .list_multipart_uploads()
+            .bucket(bucket)
+            .prefix(key)
+            .send()
+            .await
+        {
+            Ok(listed) => listed.uploads().to_vec(),
+            Err(err) => {
+                tracing::warn!("failed to list unfinished uploads of {key}: {err}");
+                continue;
+            }
+        };
+        for upload in uploads.iter().filter(|u| u.key() == Some(key.as_str())) {
+            if let Err(err) = s3
+                .abort_multipart_upload()
+                .bucket(bucket)
+                .key(key)
+                .upload_id(upload.upload_id().unwrap_or_default())
+                .send()
+                .await
+            {
+                tracing::warn!("failed to abort unfinished upload of {key}: {err}");
+            }
+        }
+    }
+}
+
 /// Creates the bucket if it does not exist yet (idempotent).
 pub async fn ensure_bucket(s3: &Client, bucket: &str) -> Result<()> {
     if s3.head_bucket().bucket(bucket).send().await.is_ok() {
