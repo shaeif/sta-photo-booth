@@ -39,6 +39,21 @@ interaction, returns to page 1. The upload endpoint (`POST /sessions/{uuid}/file
 see `docs/touchdesigner.md`) streams each file part into MinIO in 8 MiB parts, so file
 size doesn't drive memory use.
 
+### For operators: cancelling a stuck session
+
+If the waiting screen ("Creating your media…") never moves on, **press and hold the
+top-left corner of the screen for about 3 seconds** (an invisible area roughly 120 × 120 px;
+keep your finger still until the dialog appears). A **"Cancel and restart?"** dialog
+appears: **Cancel and restart** cancels the session and returns the kiosk to the empty
+name screen; **Keep waiting** closes the dialog and the kiosk carries on waiting. A
+shorter press does nothing, so visitors won't trigger it by accident. The corner only
+exists on the waiting screen (once the QR code shows, use **Done**). If the dialog says it
+couldn't cancel, check the network and tap again.
+
+A cancelled session (`POST /api/kiosk/sessions/{uuid}/cancel`, `pending` → `cancelled`)
+can never be downloaded: TouchDesigner isn't told, its late upload gets a 409 and
+nothing is stored, and the public routes treat it like an unknown session.
+
 The **download page** (page 3, `/s/{uuid}`, mobile-first, public) reads
 `GET /public/sessions/{uuid}` and shows a card per file: inline `<img>` for displayable
 images, an inline `<video playsinline>` for MP4/WebM, an icon with name and size otherwise.
@@ -49,7 +64,7 @@ long ago, it asks for a second tap, which shares the already-fetched file). File
 support single byte ranges (206 / 416), which iOS Safari needs for inline video.
 While the session is `pending` the API answers only `{status: "pending"}` (no name, no
 files) and the page shows "Your files are still being created…", re-checking every 5 s
-until the files appear. Unknown, expired, malformed and (later) cancelled UUIDs get one
+until the files appear. Unknown, expired, malformed and cancelled UUIDs get one
 identical 404 on both public routes (`hidden()` in `backend/src/public.rs`), and the page
 shows "This link has expired or doesn't exist".
 
