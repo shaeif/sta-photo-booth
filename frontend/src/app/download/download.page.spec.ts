@@ -47,7 +47,7 @@ describe('Page 3 — download page, ready', () => {
 
   afterEach(() => http.verify());
 
-  /** Lets the Save/Share work (promises) finish and re-renders. */
+  /** Lets the Save to Photos work (promises) finish and re-renders. */
   async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve));
     harness.detectChanges();
@@ -130,7 +130,7 @@ describe('Page 3 — download page, ready', () => {
     ]);
   });
 
-  describe('Save/Share', () => {
+  describe('Save to Photos', () => {
     /** A browser whose Web Share API can (or can't) share files. */
     function browserSharing(canShareFiles: boolean) {
       const share = vi.fn<WebShare['share']>().mockResolvedValue(undefined);
@@ -145,23 +145,57 @@ describe('Page 3 — download page, ready', () => {
       await open([{ provide: WEB_SHARE, useValue: null }]);
       answer();
 
-      for (const card of cards()) expect(button(card, 'Save/Share')).toBeUndefined();
+      for (const card of cards()) expect(button(card, 'Save to Photos')).toBeUndefined();
     });
 
     it('is hidden when the browser can share links but not files', async () => {
       await open([browserSharing(false).provider]);
       answer();
 
-      for (const card of cards()) expect(button(card, 'Save/Share')).toBeUndefined();
+      for (const card of cards()) expect(button(card, 'Save to Photos')).toBeUndefined();
+    });
+
+    it('replaces Download with Save to Photos for photos and videos when the browser can share files', async () => {
+      await open([browserSharing(true).provider]);
+      answer();
+      const [photo, video, tarball] = cards();
+
+      for (const card of [photo, video]) {
+        expect(button(card, 'Save to Photos')).toBeDefined();
+        expect(button(card, 'Download')).toBeUndefined();
+      }
+      // Not a photo or video: it can't go in the gallery, so it stays a download.
+      expect(button(tarball, 'Save to Photos')).toBeUndefined();
+      expect(button(tarball, 'Download')).toBeDefined();
+    });
+
+    it('offers Save to Photos for any video type, even one the page cannot preview', async () => {
+      await open([browserSharing(true).provider]);
+      answer({ ...READY, files: [{ name: 'take.mov', contentType: 'video/quicktime', size: 512 }] });
+
+      expect(button(cards()[0], 'Save to Photos')).toBeDefined();
+      expect(button(cards()[0], 'Download')).toBeUndefined();
+    });
+
+    it('falls back to a Download link when the file cannot be loaded for saving', async () => {
+      await open([browserSharing(true).provider]);
+      answer();
+      const card = () => cards()[0];
+
+      button(card(), 'Save to Photos')!.click();
+      http.expectOne(`${FILES_URL}/portrait.png`).error(new ProgressEvent('error'));
+      await settle();
+
+      expect(card().textContent).toContain("Couldn't load this file");
+      expect(button(card(), 'Download')).toBeDefined();
     });
 
     it('shares the file itself through the share sheet when the browser can share files', async () => {
       const { share, provider } = browserSharing(true);
       await open([provider]);
       answer();
-      for (const card of cards()) expect(button(card, 'Save/Share')).toBeDefined();
 
-      button(cards()[1], 'Save/Share')!.click();
+      button(cards()[1], 'Save to Photos')!.click();
       http
         .expectOne({ method: 'GET', url: `${FILES_URL}/clip.mp4` })
         .flush(new Blob(['video bytes'], { type: 'video/mp4' }));
@@ -182,16 +216,16 @@ describe('Page 3 — download page, ready', () => {
       answer();
       const card = () => cards()[1];
 
-      button(card(), 'Save/Share')!.click();
+      button(card(), 'Save to Photos')!.click();
       http.expectOne(`${FILES_URL}/clip.mp4`).flush(new Blob(['video bytes'], { type: 'video/mp4' }));
       await settle();
-      expect(card().textContent).toContain('tap Save/Share again');
+      expect(card().textContent).toContain('tap Save to Photos again');
 
-      button(card(), 'Save/Share')!.click(); // no second download
+      button(card(), 'Save to Photos')!.click(); // no second download
       await settle();
       expect(share).toHaveBeenCalledTimes(2);
       expect(share.mock.calls[1][0]!.files![0].name).toBe('clip.mp4');
-      expect(card().textContent).not.toContain('tap Save/Share again');
+      expect(card().textContent).not.toContain('tap Save to Photos again');
     });
   });
 

@@ -21,8 +21,7 @@
           <p class="size">{{ card.size }}</p>
         </div>
         <div class="actions">
-          <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
-          @if (card.canShare) { @let state = shareStates()[card.file.name];
+          @let state = shareStates()[card.file.name]; @if (card.saveToPhotos) {
           <button
             type="button"
             class="action primary"
@@ -30,14 +29,16 @@
             [attr.aria-busy]="state === 'preparing'"
             (click)="share(card)"
           >
-            Save/Share
+            Save to Photos
           </button>
+          } @if (!card.saveToPhotos || state === 'failed') {
+          <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
           }
         </div>
         @switch (shareStates()[card.file.name]) { @case ('preparing') {
         <p class="share-status" role="status">Preparing…</p>
         } @case ('tap-again') {
-        <p class="share-status" role="status">Ready — tap Save/Share again.</p>
+        <p class="share-status" role="status">Ready — tap Save to Photos again.</p>
         } @case ('failed') {
         <p class="share-status error" role="alert">Couldn't load this file. Please try again.</p>
         } }

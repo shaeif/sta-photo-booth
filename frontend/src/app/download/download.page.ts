@@ -29,11 +29,15 @@ export interface FileCard {
   /** Same file with `Content-Disposition: attachment`. */
   downloadUrl: string;
   size: string;
-  /** Whether to show Save/Share (the browser can put this file on its share sheet). */
-  canShare: boolean;
+  /**
+   * Whether to offer Save to Photos instead of Download: a photo or video the
+   * browser can put on its share sheet, whose "Save Image"/"Save Video" puts it
+   * in the gallery (a web page can't write to the gallery directly).
+   */
+  saveToPhotos: boolean;
 }
 
-/** Where a card's Save/Share is: fetching the file, or waiting for a second tap. */
+/** Where a card's Save to Photos is: fetching the file, or waiting for a second tap. */
 export type ShareState = 'preparing' | 'tap-again' | 'failed';
 
 /** Page 3 (visitor's phone, public): greeting and one card per file. */
@@ -62,11 +66,11 @@ export class DownloadPage implements OnInit {
       url: fileUrl(this.uuid(), file.name),
       downloadUrl: fileUrl(this.uuid(), file.name, { download: true }),
       size: formatSize(file.size),
-      canShare: canShareFile(this.webShare, file.name, file.contentType),
+      saveToPhotos: isPhotoOrVideo(file.contentType) && canShareFile(this.webShare, file.name, file.contentType),
     }));
   });
 
-  /** Save/Share progress per file name (absent = idle). */
+  /** Save to Photos progress per file name (absent = idle). */
   readonly shareStates = signal<Record<string, ShareState>>({});
 
   /** Files already fetched for sharing, so a second tap shares immediately. */
@@ -136,4 +140,10 @@ export class DownloadPage implements OnInit {
       return state ? { ...rest, [name]: state } : rest;
     });
   }
+}
+
+/** Whether the gallery can hold this file (any image or video type, previewable or not). */
+function isPhotoOrVideo(contentType: string): boolean {
+  const type = contentType.split(';')[0].trim().toLowerCase();
+  return type.startsWith('image/') || type.startsWith('video/');
 }
