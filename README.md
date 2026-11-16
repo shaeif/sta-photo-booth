@@ -8,6 +8,7 @@ Spec: `.scratch/sta-photo-booth/spec.md`.
 - `Caddyfile`, `docker-compose.yml` — the whole stack
 - `dev/fake-touchdesigner/` — dev-only stand-in for TouchDesigner (Compose profile `dev`)
 - `docs/touchdesigner.md` — hand-off note for the TouchDesigner developer (render + upload contracts)
+- `docs/touchdesigner-setup.md` — connecting a running stack to the real TouchDesigner machine (`.env` changes, tests, troubleshooting)
 - `docs/go-live-checklist.md` — manual production checks (curl, HTTPS, iPad Guided Access / Home Screen, real-phone checks)
 
 ## Run the stack
