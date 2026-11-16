@@ -4,6 +4,7 @@
 #   dev/verify-caddy.sh <base-url> outsider   # this client is NOT KIOSK_IP: kiosk routes -> 403
 #   dev/verify-caddy.sh <base-url> kiosk      # this client IS KIOSK_IP: kiosk routes work
 #
+# Set UPLOAD_VIA_CADDY=1 when CADDY_UPLOAD_IP includes this client.
 # Extra curl options (e.g. `-k --resolve sta.example.com:443:127.0.0.1`) can be
 # passed in CURL_OPTS. Exit status is the number of failed checks.
 #
@@ -93,7 +94,12 @@ elif [[ "$mode" == kiosk ]]; then
   expect "render request POST /td/render" 202 POST /td/render "${json[@]}" -d "$session_body"
   expect "render request body over the size limit -> 413" 413 POST /td/render "${json[@]}" -d "$big_body"
   expect "GET /api/health" 200 GET /api/health
-  expect "upload route is not exposed via Caddy (SPA, not backend)" 405 POST "/sessions/$uuid/files"
+  if [[ -n "${UPLOAD_VIA_CADDY:-}" ]]; then
+    # CADDY_UPLOAD_IP includes this client: the backend answers (empty body -> 400).
+    expect "upload route via Caddy reaches the backend" 400 POST "/sessions/$uuid/files"
+  else
+    expect "upload route is not exposed via Caddy (SPA, not backend)" 405 POST "/sessions/$uuid/files"
+  fi
 else
   echo "unknown mode: $mode (want outsider or kiosk)" >&2
   exit 64

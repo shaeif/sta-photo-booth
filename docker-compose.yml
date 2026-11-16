@@ -11,8 +11,15 @@ services:
     depends_on: [backend]
     environment:
       SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-${SITE_DOMAIN}}
+      # Certificate for clients that send no server name (bare-IP HTTPS); see Caddyfile.
+      DEFAULT_SNI: ${CADDY_DEFAULT_SNI:-${SITE_DOMAIN}}
+      # Extra Caddy global options (dev only, e.g. `auto_https disable_redirects`); see Caddyfile.
+      EXTRA_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
       # Only this address may use pages 1-2, /api/* and /td/* (see Caddyfile).
       KIOSK_IP: ${KIOSK_IP:?set KIOSK_IP to the kiosk iPad's address (see .env.example)}
+      # Addresses allowed to upload through Caddy (POST /sessions/{uuid}/files); empty =
+      # nobody (TouchDesigner then uses the backend port directly). See Caddyfile.
+      UPLOAD_IP: ${CADDY_UPLOAD_IP:-}
       # /td/* is forwarded here (render requests); scheme://host:port only, no path.
       TD_BASE_URL: ${TD_BASE_URL}
     ports:
@@ -79,6 +86,20 @@ services:
     ports:
       # Loopback only, for the Angular dev server's /td proxy (npm start).
       - "127.0.0.1:${FAKE_TD_PUBLISH_PORT:-18980}:9980"
+
+  # Dev-only live view of requests and sessions (profile "monitor"; never production).
+  # Enable with COMPOSE_PROFILES=dev,monitor. It reads the other containers' logs and
+  # MongoDB through the Docker socket (full Docker access) and shows visitor names and
+  # IPs, so publish it on a LAN/loopback address only.
+  request-viewer:
+    build: ./dev/request-viewer
+    profiles: [monitor]
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "${REQUEST_VIEWER_PUBLISH_ADDR:-127.0.0.1}:${REQUEST_VIEWER_PORT:-18900}:18900"
 
 volumes:
   caddy-data:

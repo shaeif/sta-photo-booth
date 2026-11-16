@@ -17,6 +17,19 @@
 # kiosk API and render routes (the real protection). Deny-by-default: a path is only
 # public if it is listed here.
 
+# Certificate to present when a client sends no server name (SNI). Clients never
+# send one for a bare IP address, so a LAN test address like
+# CADDY_SITE_ADDRESS=https://192.168.10.94 needs this; with a real domain it changes
+# nothing (browsers always send the name).
+#
+# EXTRA_GLOBAL_OPTIONS: extra global options from CADDY_GLOBAL_OPTIONS, empty in
+# production. Dev LAN testing uses `auto_https disable_redirects` so plain HTTP is
+# served alongside HTTPS instead of redirecting to it.
+{
+	default_sni {$DEFAULT_SNI}
+	{$EXTRA_GLOBAL_OPTIONS}
+}
+
 {$SITE_ADDRESS} {
 	encode gzip
 	# Access log on stdout (`docker compose logs caddy`): shows the client address
@@ -54,6 +67,18 @@
 		handle @asset {
 			root * /srv
 			file_server
+		}
+
+		# TouchDesigner's upload through Caddy (optional; normally it uploads straight to
+		# the backend's VPN port). Only from UPLOAD_IP (CADDY_UPLOAD_IP): empty = nobody,
+		# so the route is closed by default. No body limit: uploads are streamed.
+		@upload {
+			method POST
+			path_regexp ^/sessions/[^/]+/files$
+			remote_ip {$UPLOAD_IP}
+		}
+		handle @upload {
+			reverse_proxy backend:8080
 		}
 
 		# Everything below is for the kiosk iPad only.
