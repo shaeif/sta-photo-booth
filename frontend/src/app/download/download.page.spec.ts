@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from '../app.routes';
 
+import { IS_ANDROID } from './platform';
 import { WEB_SHARE, type WebShare } from './web-share';
 
 const UUID = '3f2b8c1e-9a4d-4e7b-8c2a-1d5e6f7a8b9c';
@@ -169,6 +170,14 @@ describe('Page 3 — download page, ready', () => {
       expect(button(tarball, 'Download')).toBeDefined();
     });
 
+    it('tells the visitor which share-sheet action saves the file', async () => {
+      await open([browserSharing(true).provider]);
+      answer();
+
+      expect(cards()[0].textContent).toContain('Save Image');
+      expect(cards()[2].textContent).not.toContain('Save Image');
+    });
+
     it('offers Save to Photos for any video type, even one the page cannot preview', async () => {
       await open([browserSharing(true).provider]);
       answer({ ...READY, files: [{ name: 'take.mov', contentType: 'video/quicktime', size: 512 }] });
@@ -226,6 +235,42 @@ describe('Page 3 — download page, ready', () => {
       expect(share).toHaveBeenCalledTimes(2);
       expect(share.mock.calls[1][0]!.files![0].name).toBe('clip.mp4');
       expect(card().textContent).not.toContain('tap Save to Photos again');
+    });
+  });
+
+  describe('on Android', () => {
+    // Android's share sheet usually has no "save to gallery" action, but a download
+    // lands in the gallery's Download album.
+    const android = { provide: IS_ANDROID, useValue: true };
+    const sharing: Provider = {
+      provide: WEB_SHARE,
+      useValue: { canShare: () => true, share: vi.fn() } satisfies WebShare,
+    };
+
+    it('saves photos and videos with a direct download instead of the share sheet', async () => {
+      await open([android, sharing]);
+      answer();
+      const [photo, video, tarball] = cards();
+
+      for (const [card, name] of [
+        [photo, 'portrait.png'],
+        [video, 'clip.mp4'],
+      ] as const) {
+        const link = button(card, 'Save to Gallery') as HTMLAnchorElement;
+        expect(link.hasAttribute('download')).toBe(true);
+        expect(link.getAttribute('href')).toBe(`${FILES_URL}/${name}?download=1`);
+        expect(button(card, 'Save to Photos')).toBeUndefined();
+        expect(button(card, 'Download')).toBeUndefined();
+      }
+      expect(button(tarball, 'Save to Gallery')).toBeUndefined();
+      expect(button(tarball, 'Download')).toBeDefined();
+    });
+
+    it('works without the Web Share API too', async () => {
+      await open([android, { provide: WEB_SHARE, useValue: null }]);
+      answer();
+
+      expect(button(cards()[1], 'Save to Gallery')).toBeDefined();
     });
   });
 

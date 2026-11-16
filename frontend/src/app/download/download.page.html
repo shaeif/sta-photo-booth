@@ -21,7 +21,7 @@
           <p class="size">{{ card.size }}</p>
         </div>
         <div class="actions">
-          @let state = shareStates()[card.file.name]; @if (card.saveToPhotos) {
+          @let state = shareStates()[card.file.name]; @switch (card.save) { @case ('share') {
           <button
             type="button"
             class="action primary"
@@ -31,11 +31,19 @@
           >
             Save to Photos
           </button>
-          } @if (!card.saveToPhotos || state === 'failed') {
+          @if (state === 'failed') {
           <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
-          }
+          } } @case ('gallery') {
+          <a class="action primary" [href]="card.downloadUrl" [attr.download]="card.file.name">Save to Gallery</a>
+          } @default {
+          <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
+          } }
         </div>
-        @switch (shareStates()[card.file.name]) { @case ('preparing') {
+        @if (card.save === 'share' && !state) {
+        <p class="share-status">Then tap “Save Image” or “Save Video”.</p>
+        } @else if (card.save === 'gallery') {
+        <p class="share-status">It appears in your gallery’s Download album.</p>
+        } @switch (shareStates()[card.file.name]) { @case ('preparing') {
         <p class="share-status" role="status">Preparing…</p>
         } @case ('tap-again') {
         <p class="share-status" role="status">Ready — tap Save to Photos again.</p>

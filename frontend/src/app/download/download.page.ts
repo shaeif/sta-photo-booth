@@ -5,6 +5,7 @@ import { IonContent } from '@ionic/angular';
 import { catchError, firstValueFrom, map, of, repeat, retry, takeWhile, throwError } from 'rxjs';
 
 import { type Preview, formatSize, previewFor } from './file-kind';
+import { IS_ANDROID } from './platform';
 import { type PublicFile, PublicApi, type ReadySession, fileUrl } from './public-api';
 import { WEB_SHARE, canShareFile } from './web-share';
 
@@ -29,13 +30,19 @@ export interface FileCard {
   /** Same file with `Content-Disposition: attachment`. */
   downloadUrl: string;
   size: string;
-  /**
-   * Whether to offer Save to Photos instead of Download: a photo or video the
-   * browser can put on its share sheet, whose "Save Image"/"Save Video" puts it
-   * in the gallery (a web page can't write to the gallery directly).
-   */
-  saveToPhotos: boolean;
+  /** How the card saves the file; see {@link SaveAction}. */
+  save: SaveAction;
 }
+
+/**
+ * How a file card saves its file. A web page can't write to the gallery directly:
+ * - `share`: Save to Photos opens the share sheet, whose "Save Image"/"Save Video"
+ *   puts it in the gallery (photos and videos, browsers that can share files; iOS).
+ * - `gallery`: Save to Gallery downloads it; Android's gallery shows downloads in its
+ *   Download album, while its share sheet usually has no save action.
+ * - `download`: a plain Download (other files, or no way to reach the gallery).
+ */
+export type SaveAction = 'share' | 'gallery' | 'download';
 
 /** Where a card's Save to Photos is: fetching the file, or waiting for a second tap. */
 export type ShareState = 'preparing' | 'tap-again' | 'failed';
@@ -50,6 +57,7 @@ export type ShareState = 'preparing' | 'tap-again' | 'failed';
 export class DownloadPage implements OnInit {
   private readonly api = inject(PublicApi);
   private readonly webShare = inject(WEB_SHARE);
+  private readonly isAndroid = inject(IS_ANDROID);
   private readonly destroyRef = inject(DestroyRef);
 
   /** Session UUID from the route (`/s/:uuid`). */
@@ -66,9 +74,15 @@ export class DownloadPage implements OnInit {
       url: fileUrl(this.uuid(), file.name),
       downloadUrl: fileUrl(this.uuid(), file.name, { download: true }),
       size: formatSize(file.size),
-      saveToPhotos: isPhotoOrVideo(file.contentType) && canShareFile(this.webShare, file.name, file.contentType),
+      save: this.saveAction(file),
     }));
   });
+
+  private saveAction(file: PublicFile): SaveAction {
+    if (!isPhotoOrVideo(file.contentType)) return 'download';
+    if (this.isAndroid) return 'gallery';
+    return canShareFile(this.webShare, file.name, file.contentType) ? 'share' : 'download';
+  }
 
   /** Save to Photos progress per file name (absent = idle). */
   readonly shareStates = signal<Record<string, ShareState>>({});
