@@ -28,7 +28,7 @@ Traffic goes **both ways**, so two things must be configured:
 | What | Address |
 |---|---|
 | Kiosk (iPad) and download pages, HTTP | `http://192.168.10.94:18080` |
-| Kiosk and download pages, HTTPS (needed for **Save to Photos** on phones) | `https://192.168.10.94:18443` |
+| Kiosk and download pages, HTTPS (needed for **Save Image / Save Video** on phones) | `https://192.168.10.94:18443` |
 | Visitor download page (the QR code) | `{kiosk origin}/s/{uuid}` |
 | TouchDesigner upload, backend port | `http://192.168.10.94:18000/sessions/{uuid}/files` |
 | TouchDesigner upload, through Caddy (if `CADDY_UPLOAD_IP` allows it) | `http://192.168.10.94:18080/sessions/{uuid}/files` |
@@ -36,7 +36,7 @@ Traffic goes **both ways**, so two things must be configured:
 | Request viewer (dev only) | `http://192.168.10.94:18900` |
 
 The QR code uses the address the kiosk page was opened from: open the kiosk over HTTPS
-if visitors should get Save to Photos.
+if visitors should get Save Image / Save Video.
 
 ## What you need
 
@@ -135,9 +135,9 @@ To watch requests and sessions live while testing, open the request viewer
 (`http://192.168.10.94:18900`). It lists every request Caddy handles and each session's
 status; uploads to the backend port show up as a session turning `ready`.
 
-## HTTPS on the LAN (testing Save to Photos)
+## HTTPS on the LAN (testing Save Image / Save Video)
 
-Phones only offer Save to Photos on HTTPS pages. Without a domain, Caddy can serve the LAN
+Phones only offer Save Image / Save Video on HTTPS pages. Without a domain, Caddy can serve the LAN
 IP with its own certificate:
 
 ```sh
@@ -147,7 +147,7 @@ CADDY_GLOBAL_OPTIONS="auto_https disable_redirects"   # keep plain HTTP working 
 ```
 
 Then `docker compose -p sta-dev up -d caddy`. Test phones must trust Caddy's root
-certificate, or they show a warning and don't offer Save to Photos:
+certificate, or they show a warning and don't offer Save Image / Save Video:
 
 ```sh
 docker cp sta-dev-caddy-1:/data/caddy/pki/authorities/local/root.crt sta-caddy-root.crt
@@ -175,7 +175,7 @@ This is for test phones only; visitors need a real domain (Let's Encrypt).
 | Upload or health check times out from the TouchDesigner machine | `BACKEND_PUBLISH_ADDR` is still `127.0.0.1`, a firewall blocks the port, or the two networks aren't routed to each other. |
 | `docker compose up` fails with `cannot assign requested address` | `BACKEND_PUBLISH_ADDR` isn't an address of this server (typo, or the VPN interface isn't up yet). |
 | Kiosk API or `/td/render` returns `403` | The client isn't in `KIOSK_IP`. |
-| Phone shows Download but no Save to Photos | The page was opened over HTTP, or the phone doesn't trust the certificate. |
+| Phone shows Download but no Save Image / Save Video | The page was opened over HTTP, or the phone doesn't trust the certificate. |
 
 ## Switching back to the fake TouchDesigner
 

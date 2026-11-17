@@ -197,13 +197,13 @@ Scan the QR code from step 6 with phones on **mobile data** (not the venue Wi-Fi
       (not forced full-screen), scrubbing/seeking works, sound plays after tapping
       play. (Needs HTTP range requests — `206` in step 4 — and an H.264 MP4 from
       TouchDesigner.)
-- [ ] **iPhone Safari — Save/Share:** tapping **Save/Share** on the video opens the iOS
-      share sheet with **Save Video** ("Save to Photos"); after saving, the video is in
-      the Photos app and plays there. Same for the image (**Save Image**).
+- [ ] **iPhone Safari — Save Video / Save Image:** tapping **Save Video** opens the iOS
+      share sheet; its **Save Video** action puts the video in the Photos app, where it
+      plays. Same for the image (**Save Image**).
 - [ ] **iPhone Safari — Download:** **Download** on the `.tar.gz` (or another non-media
       file) saves it to Files → Downloads.
-- [ ] Android Chrome: video plays inline; Save/Share opens the Android share sheet;
-      Download saves the file.
+- [ ] Android Chrome: video plays inline; **Save Video** / **Save Image** download the
+      file (it appears in the gallery's Download album); Download saves other files.
 - [ ] A made-up link `https://sta.example.com/s/00000000-0000-4000-8000-000000000000`
       shows "This link has expired or doesn't exist".
 

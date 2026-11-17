@@ -32,19 +32,21 @@ export interface FileCard {
   size: string;
   /** How the card saves the file; see {@link SaveAction}. */
   save: SaveAction;
+  /** Label of the save button: "Save Image" or "Save Video". */
+  saveLabel: string;
 }
 
 /**
  * How a file card saves its file. A web page can't write to the gallery directly:
- * - `share`: Save to Photos opens the share sheet, whose "Save Image"/"Save Video"
+ * - `share`: Save Image/Video opens the share sheet, whose "Save Image"/"Save Video"
  *   puts it in the gallery (photos and videos, browsers that can share files; iOS).
- * - `gallery`: Save to Gallery downloads it; Android's gallery shows downloads in its
+ * - `gallery`: Save Image/Video downloads it; Android's gallery shows downloads in its
  *   Download album, while its share sheet usually has no save action.
  * - `download`: a plain Download (other files, or no way to reach the gallery).
  */
 export type SaveAction = 'share' | 'gallery' | 'download';
 
-/** Where a card's Save to Photos is: fetching the file, or waiting for a second tap. */
+/** Where a card's share-sheet save is: fetching the file, or waiting for a second tap. */
 export type ShareState = 'preparing' | 'tap-again' | 'failed';
 
 /** Page 3 (visitor's phone, public): greeting and one card per file. */
@@ -75,6 +77,7 @@ export class DownloadPage implements OnInit {
       downloadUrl: fileUrl(this.uuid(), file.name, { download: true }),
       size: formatSize(file.size),
       save: this.saveAction(file),
+      saveLabel: file.contentType.startsWith('video/') ? 'Save Video' : 'Save Image',
     }));
   });
 
@@ -84,7 +87,7 @@ export class DownloadPage implements OnInit {
     return canShareFile(this.webShare, file.name, file.contentType) ? 'share' : 'download';
   }
 
-  /** Save to Photos progress per file name (absent = idle). */
+  /** Share-sheet save progress per file name (absent = idle). */
   readonly shareStates = signal<Record<string, ShareState>>({});
 
   /** Files already fetched for sharing, so a second tap shares immediately. */
@@ -114,7 +117,7 @@ export class DownloadPage implements OnInit {
   }
 
   /**
-   * Fetches the file and opens the share sheet with it ("Save to Photos" on iOS).
+   * Fetches the file and opens the share sheet with it ("Save Image"/"Save Video" on iOS).
    *
    * Browsers only allow `share()` shortly after a tap; if fetching a large file
    * takes longer than that, the share is refused with `NotAllowedError`. The

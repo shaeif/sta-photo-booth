@@ -131,7 +131,7 @@ describe('Page 3 — download page, ready', () => {
     ]);
   });
 
-  describe('Save to Photos', () => {
+  describe('Save Image / Save Video (share sheet)', () => {
     /** A browser whose Web Share API can (or can't) share files. */
     function browserSharing(canShareFiles: boolean) {
       const share = vi.fn<WebShare['share']>().mockResolvedValue(undefined);
@@ -146,43 +146,45 @@ describe('Page 3 — download page, ready', () => {
       await open([{ provide: WEB_SHARE, useValue: null }]);
       answer();
 
-      for (const card of cards()) expect(button(card, 'Save to Photos')).toBeUndefined();
+      for (const card of cards()) expect(card.querySelector('button')).toBeNull();
     });
 
     it('is hidden when the browser can share links but not files', async () => {
       await open([browserSharing(false).provider]);
       answer();
 
-      for (const card of cards()) expect(button(card, 'Save to Photos')).toBeUndefined();
+      for (const card of cards()) expect(card.querySelector('button')).toBeNull();
     });
 
-    it('replaces Download with Save to Photos for photos and videos when the browser can share files', async () => {
+    it('replaces Download with Save Image / Save Video when the browser can share files', async () => {
       await open([browserSharing(true).provider]);
       answer();
       const [photo, video, tarball] = cards();
 
-      for (const card of [photo, video]) {
-        expect(button(card, 'Save to Photos')).toBeDefined();
+      for (const [card, label] of [
+        [photo, 'Save Image'],
+        [video, 'Save Video'],
+      ] as const) {
+        expect(button(card, label)).toBeDefined();
         expect(button(card, 'Download')).toBeUndefined();
       }
       // Not a photo or video: it can't go in the gallery, so it stays a download.
-      expect(button(tarball, 'Save to Photos')).toBeUndefined();
+      expect(tarball.querySelector('button')).toBeNull();
       expect(button(tarball, 'Download')).toBeDefined();
     });
 
-    it('tells the visitor which share-sheet action saves the file', async () => {
+    it('shows no hint text under the buttons', async () => {
       await open([browserSharing(true).provider]);
       answer();
 
-      expect(cards()[0].textContent).toContain('Save Image');
-      expect(cards()[2].textContent).not.toContain('Save Image');
+      expect(screen().querySelector('.share-status')).toBeNull();
     });
 
-    it('offers Save to Photos for any video type, even one the page cannot preview', async () => {
+    it('offers Save Video for any video type, even one the page cannot preview', async () => {
       await open([browserSharing(true).provider]);
       answer({ ...READY, files: [{ name: 'take.mov', contentType: 'video/quicktime', size: 512 }] });
 
-      expect(button(cards()[0], 'Save to Photos')).toBeDefined();
+      expect(button(cards()[0], 'Save Video')).toBeDefined();
       expect(button(cards()[0], 'Download')).toBeUndefined();
     });
 
@@ -191,7 +193,7 @@ describe('Page 3 — download page, ready', () => {
       answer();
       const card = () => cards()[0];
 
-      button(card(), 'Save to Photos')!.click();
+      button(card(), 'Save Image')!.click();
       http.expectOne(`${FILES_URL}/portrait.png`).error(new ProgressEvent('error'));
       await settle();
 
@@ -204,7 +206,7 @@ describe('Page 3 — download page, ready', () => {
       await open([provider]);
       answer();
 
-      button(cards()[1], 'Save to Photos')!.click();
+      button(cards()[1], 'Save Video')!.click();
       http
         .expectOne({ method: 'GET', url: `${FILES_URL}/clip.mp4` })
         .flush(new Blob(['video bytes'], { type: 'video/mp4' }));
@@ -225,16 +227,16 @@ describe('Page 3 — download page, ready', () => {
       answer();
       const card = () => cards()[1];
 
-      button(card(), 'Save to Photos')!.click();
+      button(card(), 'Save Video')!.click();
       http.expectOne(`${FILES_URL}/clip.mp4`).flush(new Blob(['video bytes'], { type: 'video/mp4' }));
       await settle();
-      expect(card().textContent).toContain('tap Save to Photos again');
+      expect(card().textContent).toContain('tap Save Video again');
 
-      button(card(), 'Save to Photos')!.click(); // no second download
+      button(card(), 'Save Video')!.click(); // no second download
       await settle();
       expect(share).toHaveBeenCalledTimes(2);
       expect(share.mock.calls[1][0]!.files![0].name).toBe('clip.mp4');
-      expect(card().textContent).not.toContain('tap Save to Photos again');
+      expect(card().textContent).not.toContain('tap Save Video again');
     });
   });
 
@@ -252,17 +254,17 @@ describe('Page 3 — download page, ready', () => {
       answer();
       const [photo, video, tarball] = cards();
 
-      for (const [card, name] of [
-        [photo, 'portrait.png'],
-        [video, 'clip.mp4'],
+      for (const [card, name, label] of [
+        [photo, 'portrait.png', 'Save Image'],
+        [video, 'clip.mp4', 'Save Video'],
       ] as const) {
-        const link = button(card, 'Save to Gallery') as HTMLAnchorElement;
+        const link = button(card, label) as HTMLAnchorElement;
         expect(link.hasAttribute('download')).toBe(true);
         expect(link.getAttribute('href')).toBe(`${FILES_URL}/${name}?download=1`);
-        expect(button(card, 'Save to Photos')).toBeUndefined();
+        expect(card.querySelector('button')).toBeNull();
         expect(button(card, 'Download')).toBeUndefined();
       }
-      expect(button(tarball, 'Save to Gallery')).toBeUndefined();
+      expect(button(tarball, 'Save Image')).toBeUndefined();
       expect(button(tarball, 'Download')).toBeDefined();
     });
 
@@ -270,7 +272,7 @@ describe('Page 3 — download page, ready', () => {
       await open([android, { provide: WEB_SHARE, useValue: null }]);
       answer();
 
-      expect(button(cards()[1], 'Save to Gallery')).toBeDefined();
+      expect(button(cards()[1], 'Save Video')).toBeDefined();
     });
   });
 

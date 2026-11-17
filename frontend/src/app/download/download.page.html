@@ -34,24 +34,20 @@
             [attr.aria-busy]="state === 'preparing'"
             (click)="share(card)"
           >
-            Save to Photos
+            {{ card.saveLabel }}
           </button>
           @if (state === 'failed') {
           <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
           } } @case ('gallery') {
-          <a class="action primary" [href]="card.downloadUrl" [attr.download]="card.file.name">Save to Gallery</a>
+          <a class="action primary" [href]="card.downloadUrl" [attr.download]="card.file.name">{{ card.saveLabel }}</a>
           } @default {
           <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
           } }
         </div>
-        @if (card.save === 'share' && !state) {
-        <p class="share-status">Then tap “Save Image” or “Save Video”.</p>
-        } @else if (card.save === 'gallery') {
-        <p class="share-status">It appears in your gallery’s Download album.</p>
-        } @switch (shareStates()[card.file.name]) { @case ('preparing') {
+        @switch (shareStates()[card.file.name]) { @case ('preparing') {
         <p class="share-status" role="status">Preparing…</p>
         } @case ('tap-again') {
-        <p class="share-status" role="status">Ready — tap Save to Photos again.</p>
+        <p class="share-status" role="status">Ready — tap {{ card.saveLabel }} again.</p>
         } @case ('failed') {
         <p class="share-status error" role="alert">Couldn't load this file. Please try again.</p>
         } }
