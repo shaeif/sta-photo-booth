@@ -1,7 +1,12 @@
 <ion-content>
-  <main class="page">
-    @let v = view(); @if (v.kind === 'ready') {
-    <h1 class="greeting">Hi {{ v.session.fullName }}, here are your files</h1>
+  @let v = view();
+  <main class="page" [attr.data-state]="v.kind">
+    @if (v.kind === 'ready') {
+    <header class="intro">
+      <p class="eyebrow">Your files</p>
+      <h1 class="greeting">Hi {{ v.session.fullName }}, here are your files</h1>
+      <p class="lede">Save them to your phone to keep them.</p>
+    </header>
     <ul class="files">
       @for (card of cards(); track card.file.name) {
       <li class="file-card">
@@ -54,12 +59,18 @@
       }
     </ul>
     } @else if (v.kind === 'pending') {
-    <div class="spinner" aria-hidden="true"></div>
-    <p class="message" role="status">Your files are still being created…</p>
+    <div class="center">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="message" role="status">Your files are still being created…</p>
+    </div>
     } @else if (v.kind === 'not-found') {
-    <p class="message">This link has expired or doesn't exist</p>
+    <div class="center">
+      <p class="message">This link has expired or doesn't exist</p>
+    </div>
     } @else {
-    <div class="spinner" role="progressbar" aria-label="Loading"></div>
+    <div class="center">
+      <div class="spinner" role="progressbar" aria-label="Loading"></div>
+    </div>
     }
   </main>
 </ion-content>
