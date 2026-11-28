@@ -81,6 +81,8 @@ ExecStart=/usr/bin/ssh-keygen -A
 WantedBy=multi-user.target
 EOF
   systemctl enable ssh-hostkeys.service >/dev/null 2>&1
+  # No shared code-server password: each clone generates its own on first start.
+  rm -rf /root/.config/code-server
   # Empty machine-id: systemd makes a new one on first boot.
   truncate -s 0 /etc/machine-id
   rm -f /var/lib/dbus/machine-id
@@ -96,4 +98,6 @@ New STA server from it (pick a free ID and an address):
   pct set 120 --net0 name=eth0,bridge=$BRIDGE,ip=192.168.10.95/24,gw=192.168.10.1
   pct start 120
 Then follow /opt/sta/deploy/proxmox/README.md ("After cloning").
+code-server: http://<new IP>:8443, password in /root/.config/code-server/config.yaml
+  (pct exec 120 -- grep password /root/.config/code-server/config.yaml)
 EOF

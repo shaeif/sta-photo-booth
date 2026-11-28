@@ -5,7 +5,7 @@ These scripts cover only the STA stack, not anything else on the old server.
 | Script | Runs on | What it does |
 |---|---|---|
 | `create-template.sh` | Proxmox host | Builds an LXC template: Ubuntu 24.04, Docker, repo in `/opt/sta`, images built. No secrets or data. |
-| `provision.sh` | inside the CT (called by the above) | Installs Docker, builds the images. Also works on a plain Ubuntu 24.04 VM. |
+| `provision.sh` | inside the CT (called by the above) | Installs Docker and code-server, builds the images. Also works on a plain Ubuntu 24.04 VM. |
 | `export-data.sh` | old server, repo root | Packs MongoDB, MinIO (visitors' files), Caddy certificates and `.env` into one tar. |
 | `import-data.sh` | new CT, `/opt/sta` | Restores that tar into the new stack's volumes. |
 
@@ -72,6 +72,19 @@ docker compose -p sta ps
 - Check `https://sta.labqubit.com/s/<an existing uuid>`: old sessions should still open.
 - When it works, stop the old stack: `docker compose -p sta-dev down` (this keeps the
   old volumes).
+
+## code-server (editing in the browser)
+
+`provision.sh` also installs [code-server](https://github.com/coder/code-server), opened
+on `/opt/sta`. To skip it, use `CODE_SERVER=0`; to change the port, use `CODE_SERVER_PORT`.
+
+- **URL:** `http://<server IP>:8443`
+- **Password:** `grep password /root/.config/code-server/config.yaml`. Each server has its
+  own. To change it, edit that file, then `systemctl restart code-server@root`.
+- It runs as root on the server, not in Docker, so its terminal can run `git` and
+  `docker compose`.
+
+It has full root access, so keep it on the LAN: never route it through the Cloudflare tunnel.
 
 ## Updating the code later
 
