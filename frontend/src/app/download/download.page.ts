@@ -90,6 +90,23 @@ export class DownloadPage implements OnInit {
   /** Share-sheet save progress per file name (absent = idle). */
   readonly shareStates = signal<Record<string, ShareState>>({});
 
+  /** Files whose inline preview the browser couldn't play (shown as an icon instead). */
+  readonly brokenPreviews = signal<ReadonlySet<string>>(new Set());
+
+  previewFailed(card: FileCard): void {
+    this.brokenPreviews.update((names) => new Set(names).add(card.file.name));
+  }
+
+  /**
+   * A browser that can read a video's container but not its codec (e.g. a .mov in
+   * MPEG-4 Part 2 on Android Chrome) loads it without an error but with no picture:
+   * treat that as a failed preview too.
+   */
+  checkVideoPreview(card: FileCard, event: Event): void {
+    const video = event.target as HTMLVideoElement;
+    if (video.videoWidth === 0) this.previewFailed(card);
+  }
+
   /** Files already fetched for sharing, so a second tap shares immediately. */
   private readonly fetched = new Map<string, File>();
 

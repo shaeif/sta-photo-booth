@@ -66,7 +66,7 @@ describe('Page 3 — download page, ready', () => {
 
   const cards = () => [...screen().querySelectorAll<HTMLElement>('.file-card')];
 
-  it('previews displayable images and MP4/WebM videos inline, and shows an icon, name and size otherwise', async () => {
+  it('previews displayable images and MP4/WebM/MOV videos inline, and shows an icon, name and size otherwise', async () => {
     await open();
     answer({
       ...READY,
@@ -89,20 +89,20 @@ describe('Page 3 — download page, ready', () => {
     for (const [card, name] of [
       [mp4, 'clip.mp4'],
       [webm, 'loop.webm'],
+      [mov, 'take.mov'],
     ] as const) {
       const video = card.querySelector('video')!;
       expect(video.getAttribute('src')).toMatch(new RegExp(`^${FILES_URL}/${name.replace('.', '\\.')}(#|$)`));
       expect(video.hasAttribute('controls')).toBe(true);
       expect(video.hasAttribute('playsinline')).toBe(true); // inline on iOS, not fullscreen
     }
-    for (const card of [png, jpg, mp4, webm]) {
+    for (const card of [png, jpg, mp4, webm, mov]) {
       expect(card.querySelector('.file-icon')).toBeNull();
     }
 
     const iconCards: [HTMLElement, string, string][] = [
       [tarball, 'render data.tar.gz', '1.5 MB'],
       [tiff, 'scan.tiff', '3 GB'],
-      [mov, 'take.mov', '512 B'],
     ];
     for (const [card, name, size] of iconCards) {
       expect(card.querySelector('img, video')).toBeNull();
@@ -110,6 +110,45 @@ describe('Page 3 — download page, ready', () => {
       expect(card.textContent).toContain(name);
       expect(card.textContent).toContain(size);
     }
+  });
+
+  it("shows the file icon instead when the browser can't play a video preview", async () => {
+    await open();
+    answer({ ...READY, files: [{ name: 'take.mov', contentType: 'video/quicktime', size: 512 }] });
+    const card = () => cards()[0];
+
+    card().querySelector('video')!.dispatchEvent(new Event('error'));
+    harness.detectChanges();
+
+    expect(card().querySelector('video')).toBeNull();
+    expect(card().querySelector('.file-icon')).not.toBeNull();
+    expect(card().textContent).toContain('take.mov');
+  });
+
+  it('shows the file icon when a video loads without a picture (unsupported codec)', async () => {
+    await open();
+    answer({ ...READY, files: [{ name: 'take.mov', contentType: 'video/quicktime', size: 512 }] });
+    const card = () => cards()[0];
+    const video = card().querySelector('video')!;
+
+    Object.defineProperty(video, 'videoWidth', { value: 0 });
+    video.dispatchEvent(new Event('loadedmetadata'));
+    harness.detectChanges();
+
+    expect(card().querySelector('video')).toBeNull();
+    expect(card().querySelector('.file-icon')).not.toBeNull();
+  });
+
+  it('keeps a video preview that has a picture', async () => {
+    await open();
+    answer({ ...READY, files: [{ name: 'take.mov', contentType: 'video/quicktime', size: 512 }] });
+    const video = cards()[0].querySelector('video')!;
+
+    Object.defineProperty(video, 'videoWidth', { value: 1080 });
+    video.dispatchEvent(new Event('loadedmetadata'));
+    harness.detectChanges();
+
+    expect(cards()[0].querySelector('video')).not.toBeNull();
   });
 
   const button = (card: HTMLElement, label: string) =>

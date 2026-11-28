@@ -1,27 +1,55 @@
-// Page 3: the visitor's download page. Dark slate stage with soft indigo and
-// green glows, Inter, indigo actions. Always dark, whatever the phone's theme.
+// Page 3: the visitor's download page. Dark bronze stage with sweeping copper arcs,
+// copper-edged cards and metallic copper buttons (per the "Visitor UI flow" mockup).
+// Always dark, whatever the phone's theme.
 // Mobile-first: one column of files on a phone, two on wider screens.
 
 :host {
-  --bg: #111418;
-  --surface: #181b22;
-  --surface-raised: #1d2029;
-  --line: rgba(255, 255, 255, 0.09);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --text: #f2f3f7;
-  --muted: #9ba1ad; // 7:1 on --bg
-  --accent: #8b7cf6; // eyebrow, focus, icons
-  --accent-solid: #5b4fd6; // primary button fill (white text 6:1)
-  --accent-hover: #6a5ee8;
-  --danger: #f87171;
+  --bg: #140d07;
+  --surface: #1a120b;
+  --surface-raised: #23180f;
+  --line: rgba(214, 154, 94, 0.28);
+  --line-strong: rgba(214, 154, 94, 0.5);
+  --text: #f7efe6;
+  --muted: #d8c6b2; // 11:1 on --surface
+  --copper: #d69a5e;
+  --copper-light: #f4cb93;
+  --copper-dark: #8f5a2a;
+  --accent: var(--copper); // focus, icons
+  --on-copper: #1c1209; // button text on the metallic fill
+  --metal: linear-gradient(
+    100deg,
+    #a9692f 0%,
+    #e7b071 22%,
+    #f6d3a0 38%,
+    #d39a5e 58%,
+    #b07338 80%,
+    #e2a868 100%
+  );
+  --danger: #ff9a8a;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
   --sans: 'Inter', system-ui, -apple-system, sans-serif;
 }
 
 ion-content {
-  --background: radial-gradient(60% 40% at 15% 8%, rgba(79, 70, 180, 0.32), transparent 70%),
-    radial-gradient(55% 35% at 90% 95%, rgba(34, 120, 90, 0.18), transparent 70%), var(--bg);
+  // Copper arcs: soft rings sweeping in from the top-right and bottom-right corners,
+  // over a warm glow, on near-black brown.
+  --background: radial-gradient(
+      circle at 115% -8%,
+      transparent 34%,
+      rgba(214, 154, 94, 0.32) 36%,
+      rgba(214, 154, 94, 0.08) 42%,
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 125% 108%,
+      transparent 40%,
+      rgba(214, 154, 94, 0.26) 42%,
+      rgba(214, 154, 94, 0.06) 48%,
+      transparent 56%
+    ),
+    radial-gradient(70% 45% at 85% 20%, rgba(160, 98, 44, 0.28), transparent 70%),
+    radial-gradient(80% 50% at 10% 100%, rgba(120, 72, 32, 0.22), transparent 70%), var(--bg);
   --color: var(--text);
 }
 
@@ -36,8 +64,8 @@ ion-content {
   -webkit-font-smoothing: antialiased;
 
   ::selection {
-    background: var(--accent-solid);
-    color: #fff;
+    background: var(--copper);
+    color: var(--on-copper);
   }
 }
 
@@ -54,7 +82,7 @@ ion-content {
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--text);
 }
 
 .greeting {
@@ -99,10 +127,13 @@ ion-content {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line);
+  // Copper edge: a gradient border drawn behind a padding-box fill.
+  border: 1.5px solid transparent;
   border-radius: 20px;
-  background: var(--surface);
-  box-shadow: 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  background:
+    linear-gradient(rgba(26, 18, 11, 0.92), rgba(26, 18, 11, 0.92)) padding-box,
+    linear-gradient(140deg, var(--copper-light), var(--copper-dark) 45%, var(--copper) 100%) border-box;
+  box-shadow: 0 14px 36px -18px rgba(0, 0, 0, 0.8);
   animation: rise 0.7s var(--ease-out) 0.12s both;
 }
 
@@ -111,7 +142,7 @@ ion-content {
   width: 100%;
   max-height: 70vh;
   object-fit: contain;
-  background: #0b0d10;
+  background: #0e0905;
 }
 
 .file-icon {
@@ -120,7 +151,7 @@ ion-content {
   height: 56px;
   margin: 32px 0 8px;
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--text);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
@@ -147,7 +178,7 @@ ion-content {
     flex: none;
     font-size: 14px;
     font-variant-numeric: tabular-nums;
-    color: var(--muted);
+    color: var(--text);
   }
 }
 
@@ -162,9 +193,9 @@ ion-content {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 54px; // comfortable thumb target
+  min-height: 52px; // comfortable thumb target
   padding: 0 20px;
-  border-radius: 16px;
+  border-radius: 999px;
   font: inherit;
   font-size: 17px;
   font-weight: 600;
@@ -179,13 +210,16 @@ ion-content {
     background-color 0.2s var(--ease-out);
 
   &.primary {
-    border-color: transparent;
-    background: var(--accent-solid);
-    color: #fff;
+    border-color: rgba(246, 211, 160, 0.6);
+    background: var(--metal);
+    color: var(--on-copper);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 215, 0.55),
+      0 6px 16px -8px rgba(214, 154, 94, 0.6);
   }
 
   &.primary:hover {
-    background: var(--accent-hover);
+    filter: brightness(1.06);
   }
 
   &:active {
