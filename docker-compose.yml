@@ -20,6 +20,9 @@ services:
       # Addresses allowed to upload through Caddy (POST /sessions/{uuid}/files); empty =
       # nobody (TouchDesigner then uses the backend port directly). See Caddyfile.
       UPLOAD_IP: ${CADDY_UPLOAD_IP:-}
+      # Reverse proxies whose Cf-Connecting-IP header is trusted (e.g. a Cloudflare Tunnel
+      # connector); 127.0.0.1/32 = none in practice. See Caddyfile.
+      TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}
       # /td/* is forwarded here (render requests); scheme://host:port only, no path.
       TD_BASE_URL: ${TD_BASE_URL}
     ports:

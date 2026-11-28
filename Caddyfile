@@ -25,8 +25,17 @@
 # EXTRA_GLOBAL_OPTIONS: extra global options from CADDY_GLOBAL_OPTIONS, empty in
 # production. Dev LAN testing uses `auto_https disable_redirects` so plain HTTP is
 # served alongside HTTPS instead of redirecting to it.
+#
+# TRUSTED_PROXIES (CADDY_TRUSTED_PROXIES): reverse proxies in front of Caddy, e.g. a
+# Cloudflare Tunnel connector. Requests from them are attributed to the visitor's real
+# address from the Cf-Connecting-IP header, so KIOSK_IP and UPLOAD_IP are checked
+# against the visitor, not the proxy. Defaults to 127.0.0.1/32 (no real proxy).
 {
 	default_sni {$DEFAULT_SNI}
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES}
+		client_ip_headers Cf-Connecting-Ip
+	}
 	{$EXTRA_GLOBAL_OPTIONS}
 }
 
@@ -40,7 +49,8 @@
 	# given separated by spaces; `private_ranges` is a dev-only shorthand). An empty
 	# KIOSK_IP matches nobody, so the kiosk routes fail closed (docker-compose.yml
 	# also refuses to start without it).
-	@outsider not remote_ip {$KIOSK_IP}
+	# client_ip = the visitor's address (the real one behind a TRUSTED_PROXIES proxy).
+	@outsider not client_ip {$KIOSK_IP}
 
 	# Static files of the app (scripts, styles, assets): public, page 3 needs them.
 	@asset {
@@ -75,7 +85,7 @@
 		@upload {
 			method POST
 			path_regexp ^/sessions/[^/]+/files$
-			remote_ip {$UPLOAD_IP}
+			client_ip {$UPLOAD_IP}
 		}
 		handle @upload {
 			reverse_proxy backend:8080
