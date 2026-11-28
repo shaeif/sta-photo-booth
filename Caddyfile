@@ -1,0 +1,124 @@
+# Caddy is the only internet-facing service.
+#
+# SITE_ADDRESS is the public domain in production (Caddy then obtains and renews a
+# Let's Encrypt certificate for it automatically and redirects HTTP to HTTPS).
+# Dev only: `:80` (plain HTTP) or `localhost` (HTTPS from Caddy's internal CA).
+#
+# Access rules (spec "Caddy routing"; manual checks in docs/go-live-checklist.md):
+#   open to everyone  /public/*  read-only download API
+#                     /s/*       page 3 (the download page)
+#                     static files of the web app except index.html
+#   KIOSK_IP only     everything else: pages 1-2 (`/`, `/waiting/*`, and any other
+#                     path, which the app would route to page 1), /api/* (incl.
+#                     /api/kiosk/*), /td/*. Other addresses get 403.
+#
+# Pages 1-3 are routes of one app bundle, so the bundle's files must stay public for
+# page 3; what is restricted is the entry HTML at the kiosk paths and, above all, the
+# kiosk API and render routes (the real protection). Deny-by-default: a path is only
+# public if it is listed here.
+
+# Certificate to present when a client sends no server name (SNI). Clients never
+# send one for a bare IP address, so a LAN test address like
+# CADDY_SITE_ADDRESS=https://192.168.10.94 needs this; with a real domain it changes
+# nothing (browsers always send the name).
+#
+# EXTRA_GLOBAL_OPTIONS: extra global options from CADDY_GLOBAL_OPTIONS, empty in
+# production. Dev LAN testing uses `auto_https disable_redirects` so plain HTTP is
+# served alongside HTTPS instead of redirecting to it.
+#
+# TRUSTED_PROXIES (CADDY_TRUSTED_PROXIES): reverse proxies in front of Caddy, e.g. a
+# Cloudflare Tunnel connector. Requests from them are attributed to the visitor's real
+# address from the Cf-Connecting-IP header, so KIOSK_IP and UPLOAD_IP are checked
+# against the visitor, not the proxy. Defaults to 127.0.0.1/32 (no real proxy).
+{
+	default_sni {$DEFAULT_SNI}
+	servers {
+		trusted_proxies static {$TRUSTED_PROXIES}
+		client_ip_headers Cf-Connecting-Ip
+	}
+	{$EXTRA_GLOBAL_OPTIONS}
+}
+
+{$SITE_ADDRESS} {
+	encode gzip
+	# Access log on stdout (`docker compose logs caddy`): shows the client address
+	# Caddy sees, which is what KIOSK_IP must match.
+	log
+
+	# KIOSK_IP: the iPad's address as Caddy sees it (one IP or CIDR; several may be
+	# given separated by spaces; `private_ranges` is a dev-only shorthand). An empty
+	# KIOSK_IP matches nobody, so the kiosk routes fail closed (docker-compose.yml
+	# also refuses to start without it).
+	# client_ip = the visitor's address (the real one behind a TRUSTED_PROXIES proxy).
+	@outsider not client_ip {$KIOSK_IP}
+
+	# Static files of the app (scripts, styles, assets): public, page 3 needs them.
+	@asset {
+		not path / /index.html */
+		file {
+			root /srv
+		}
+	}
+
+	# `route` keeps these blocks in the written order; the first matching one wins.
+	route {
+		# Read-only public download API.
+		handle /public/* {
+			reverse_proxy backend:8080
+		}
+
+		# Page 3 deep links: serve the app's index.html.
+		handle /s/* {
+			root * /srv
+			rewrite * /index.html
+			file_server
+		}
+
+		handle @asset {
+			root * /srv
+			file_server
+		}
+
+		# TouchDesigner's upload through Caddy (optional; normally it uploads straight to
+		# the backend's VPN port). Only from UPLOAD_IP (CADDY_UPLOAD_IP): empty = nobody,
+		# so the route is closed by default. No body limit: uploads are streamed.
+		@upload {
+			method POST
+			path_regexp ^/sessions/[^/]+/files$
+			client_ip {$UPLOAD_IP}
+		}
+		handle @upload {
+			reverse_proxy backend:8080
+		}
+
+		# Everything below is for the kiosk iPad only.
+		handle @outsider {
+			respond "Forbidden" 403
+		}
+
+		# Kiosk API. Its JSON bodies are tiny (a UUID and a name of at most 60
+		# characters), so keep request bodies small; uploads never pass through Caddy.
+		handle /api/* {
+			request_body {
+				max_size 16KB
+			}
+			reverse_proxy backend:8080
+		}
+
+		# Render requests to TouchDesigner (same origin, so TouchDesigner needs no CORS):
+		# /td/render -> {TD_BASE_URL}/render
+		handle_path /td/* {
+			request_body {
+				max_size 16KB
+			}
+			reverse_proxy {$TD_BASE_URL}
+		}
+
+		# Pages 1-2: the single-page app; unknown paths fall back to index.html.
+		handle {
+			root * /srv
+			try_files {path} /index.html
+			file_server
+		}
+	}
+}

@@ -4,12 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] `docker compose up` starts Caddy, backend, MongoDB, MinIO and serves the Ionic app via Caddy
-- [ ] Backend exposes a health endpoint that confirms it can reach MongoDB and MinIO
-- [ ] The app's placeholder screen shows the backend health result fetched through Caddy (same origin)
-- [ ] Configuration comes from environment variables (`SITE_DOMAIN`, `TD_BASE_URL`, MongoDB/MinIO settings, etc.) with a documented example env file
-- [ ] Seam A harness: a backend test starts the Axum app in-process against MongoDB and MinIO in throwaway containers and passes against the health endpoint
-- [ ] Seam B harness: an Angular component test using `HttpTestingController` and `fakeAsync` passes against the placeholder screen
-- [ ] A single documented command runs each test suite
+- [x] `docker compose up` starts Caddy, backend, MongoDB, MinIO and serves the Ionic app via Caddy
+- [x] Backend exposes a health endpoint that confirms it can reach MongoDB and MinIO
+- [x] The app's placeholder screen shows the backend health result fetched through Caddy (same origin)
+- [x] Configuration comes from environment variables (`SITE_DOMAIN`, `TD_BASE_URL`, MongoDB/MinIO settings, etc.) with a documented example env file
+- [x] Seam A harness: a backend test starts the Axum app in-process against MongoDB and MinIO in throwaway containers and passes against the health endpoint
+- [x] Seam B harness: an Angular component test using `HttpTestingController` and `fakeAsync` passes against the placeholder screen
+- [x] A single documented command runs each test suite

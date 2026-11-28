@@ -1,0 +1,113 @@
+# Whole STA stack: `cp .env.example .env && docker compose up --build`
+#
+# Every service runs with AppArmor unconfined because the target host
+# (Proxmox LXC) cannot load Docker's default AppArmor profile.
+
+services:
+  caddy:
+    build: ./frontend
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    depends_on: [backend]
+    environment:
+      SITE_ADDRESS: ${CADDY_SITE_ADDRESS:-${SITE_DOMAIN}}
+      # Certificate for clients that send no server name (bare-IP HTTPS); see Caddyfile.
+      DEFAULT_SNI: ${CADDY_DEFAULT_SNI:-${SITE_DOMAIN}}
+      # Extra Caddy global options (dev only, e.g. `auto_https disable_redirects`); see Caddyfile.
+      EXTRA_GLOBAL_OPTIONS: ${CADDY_GLOBAL_OPTIONS:-}
+      # Only this address may use pages 1-2, /api/* and /td/* (see Caddyfile).
+      KIOSK_IP: ${KIOSK_IP:?set KIOSK_IP to the kiosk iPad's address (see .env.example)}
+      # Addresses allowed to upload through Caddy (POST /sessions/{uuid}/files); empty =
+      # nobody (TouchDesigner then uses the backend port directly). See Caddyfile.
+      UPLOAD_IP: ${CADDY_UPLOAD_IP:-}
+      # Reverse proxies whose Cf-Connecting-IP header is trusted (e.g. a Cloudflare Tunnel
+      # connector); 127.0.0.1/32 = none in practice. See Caddyfile.
+      TRUSTED_PROXIES: ${CADDY_TRUSTED_PROXIES:-127.0.0.1/32}
+      # /td/* is forwarded here (render requests); scheme://host:port only, no path.
+      TD_BASE_URL: ${TD_BASE_URL}
+    ports:
+      - "${CADDY_HTTP_PORT:-80}:80"
+      - "${CADDY_HTTPS_PORT:-443}:443"
+      - "${CADDY_HTTPS_PORT:-443}:443/udp" # HTTP/3
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    depends_on: [mongodb, minio]
+    environment:
+      BIND_ADDR: 0.0.0.0:8080
+      MAX_SESSION_BYTES: ${MAX_SESSION_BYTES:-2147483648}
+      MAX_SESSION_FILES: ${MAX_SESSION_FILES:-50}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      MONGODB_URI: ${MONGODB_URI:-mongodb://mongodb:27017}
+      MONGODB_DB: ${MONGODB_DB:-sta}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://minio:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-sta-files}
+    ports:
+      # TouchDesigner uploads directly to the backend over the VPN: publish it only on
+      # the server's VPN interface address (BACKEND_PUBLISH_ADDR), never on 0.0.0.0.
+      - "${BACKEND_PUBLISH_ADDR:-127.0.0.1}:${BACKEND_PUBLISH_PORT:-8080}:8080"
+
+  # MongoDB and MinIO are internal to the Compose network: no host ports.
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    volumes:
+      - mongo-data:/data/db
+
+  minio:
+    # The official minio/minio image is no longer published; pgsty/minio is the
+    # community-maintained fork (same program and data format). MINIO_IMAGE overrides it.
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    volumes:
+      - minio-data:/data
+
+  # Dev-only stand-in for TouchDesigner (profile "dev"; never part of production).
+  # Enable with COMPOSE_PROFILES=dev and TD_BASE_URL=http://fake-touchdesigner:9980.
+  fake-touchdesigner:
+    build: ./dev/fake-touchdesigner
+    profiles: [dev]
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    environment:
+      # Uploads go straight to the backend, like the real TouchDesigner over the VPN.
+      BACKEND_URL: http://backend:8080
+      FAKE_TD_DELAY_MS: ${FAKE_TD_DELAY_MS:-5000}
+    ports:
+      # Loopback only, for the Angular dev server's /td proxy (npm start).
+      - "127.0.0.1:${FAKE_TD_PUBLISH_PORT:-18980}:9980"
+
+  # Dev-only live view of requests and sessions (profile "monitor"; never production).
+  # Enable with COMPOSE_PROFILES=dev,monitor. It reads the other containers' logs and
+  # MongoDB through the Docker socket (full Docker access) and shows visitor names and
+  # IPs, so publish it on a LAN/loopback address only.
+  request-viewer:
+    build: ./dev/request-viewer
+    profiles: [monitor]
+    restart: unless-stopped
+    security_opt: ["apparmor=unconfined"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    ports:
+      - "${REQUEST_VIEWER_PUBLISH_ADDR:-127.0.0.1}:${REQUEST_VIEWER_PORT:-18900}:18900"
+
+volumes:
+  caddy-data:
+  caddy-config:
+  mongo-data:
+  minio-data:

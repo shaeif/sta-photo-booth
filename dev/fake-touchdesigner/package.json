@@ -1,0 +1,13 @@
+{
+  "name": "sta-fake-touchdesigner",
+  "private": true,
+  "description": "Dev-only stand-in for TouchDesigner: accepts POST /render, then uploads sample files to the backend.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

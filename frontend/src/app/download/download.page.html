@@ -1,0 +1,80 @@
+<ion-content>
+  @let v = view();
+  <main class="page" [attr.data-state]="v.kind">
+    @if (v.kind === 'ready') {
+    <header class="intro">
+      <p class="eyebrow">Your files</p>
+      <h1 class="greeting">Hi {{ v.session.fullName }}, here are your files</h1>
+      <p class="lede">Save them to your phone to keep them.</p>
+    </header>
+    <ul class="files">
+      @for (card of cards(); track card.file.name) {
+      <li class="file-card">
+        @switch (brokenPreviews().has(card.file.name) ? 'icon' : card.preview) { @case ('image') {
+        <img class="preview" [src]="card.url" [alt]="card.file.name" />
+        } @case ('video') {
+        <!-- playsinline keeps iOS from going fullscreen; #t=0.001 makes iOS show the first frame. -->
+        <video
+          class="preview"
+          [src]="card.url + '#t=0.001'"
+          controls
+          playsinline
+          preload="metadata"
+          (error)="previewFailed(card)"
+          (loadedmetadata)="checkVideoPreview(card, $event)"
+        ></video>
+        } @default {
+        <svg class="file-icon" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6" />
+        </svg>
+        } }
+        <div class="details">
+          <p class="name">{{ card.file.name }}</p>
+          <p class="size">{{ card.size }}</p>
+        </div>
+        <div class="actions">
+          @let state = shareStates()[card.file.name]; @switch (card.save) { @case ('share') {
+          <button
+            type="button"
+            class="action primary"
+            [disabled]="state === 'preparing'"
+            [attr.aria-busy]="state === 'preparing'"
+            (click)="share(card)"
+          >
+            {{ card.saveLabel }}
+          </button>
+          @if (state === 'failed') {
+          <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
+          } } @case ('gallery') {
+          <a class="action primary" [href]="card.downloadUrl" [attr.download]="card.file.name">{{ card.saveLabel }}</a>
+          } @default {
+          <a class="action" [href]="card.downloadUrl" [attr.download]="card.file.name">Download</a>
+          } }
+        </div>
+        @switch (shareStates()[card.file.name]) { @case ('preparing') {
+        <p class="share-status" role="status">Preparing…</p>
+        } @case ('tap-again') {
+        <p class="share-status" role="status">Ready — tap {{ card.saveLabel }} again.</p>
+        } @case ('failed') {
+        <p class="share-status error" role="alert">Couldn't load this file. Please try again.</p>
+        } }
+      </li>
+      }
+    </ul>
+    } @else if (v.kind === 'pending') {
+    <div class="center">
+      <div class="spinner" aria-hidden="true"></div>
+      <p class="message" role="status">Your files are still being created…</p>
+    </div>
+    } @else if (v.kind === 'not-found') {
+    <div class="center">
+      <p class="message">This link has expired or doesn't exist</p>
+    </div>
+    } @else {
+    <div class="center">
+      <div class="spinner" role="progressbar" aria-label="Loading"></div>
+    </div>
+    }
+  </main>
+</ion-content>

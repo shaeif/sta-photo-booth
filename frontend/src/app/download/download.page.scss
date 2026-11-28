@@ -1,0 +1,297 @@
+// Page 3: the visitor's download page. Dark bronze stage with sweeping copper arcs,
+// copper-edged cards and metallic copper buttons (per the "Visitor UI flow" mockup).
+// Always dark, whatever the phone's theme.
+// Mobile-first: one column of files on a phone, two on wider screens.
+
+:host {
+  --bg: #140d07;
+  --surface: #1a120b;
+  --surface-raised: #23180f;
+  --line: rgba(214, 154, 94, 0.28);
+  --line-strong: rgba(214, 154, 94, 0.5);
+  --text: #f7efe6;
+  --muted: #d8c6b2; // 11:1 on --surface
+  --copper: #d69a5e;
+  --copper-light: #f4cb93;
+  --copper-dark: #8f5a2a;
+  --accent: var(--copper); // focus, icons
+  --on-copper: #1c1209; // button text on the metallic fill
+  --metal: linear-gradient(
+    100deg,
+    #a9692f 0%,
+    #e7b071 22%,
+    #f6d3a0 38%,
+    #d39a5e 58%,
+    #b07338 80%,
+    #e2a868 100%
+  );
+  --danger: #ff9a8a;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --sans: 'Inter', system-ui, -apple-system, sans-serif;
+}
+
+ion-content {
+  // Copper arcs: soft rings sweeping in from the top-right and bottom-right corners,
+  // over a warm glow, on near-black brown.
+  --background: radial-gradient(
+      circle at 115% -8%,
+      transparent 34%,
+      rgba(214, 154, 94, 0.32) 36%,
+      rgba(214, 154, 94, 0.08) 42%,
+      transparent 50%
+    ),
+    radial-gradient(
+      circle at 125% 108%,
+      transparent 40%,
+      rgba(214, 154, 94, 0.26) 42%,
+      rgba(214, 154, 94, 0.06) 48%,
+      transparent 56%
+    ),
+    radial-gradient(70% 45% at 85% 20%, rgba(160, 98, 44, 0.28), transparent 70%),
+    radial-gradient(80% 50% at 10% 100%, rgba(120, 72, 32, 0.22), transparent 70%), var(--bg);
+  --color: var(--text);
+}
+
+.page {
+  box-sizing: border-box;
+  max-width: 960px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: calc(40px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));
+  color: var(--text);
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+
+  ::selection {
+    background: var(--copper);
+    color: var(--on-copper);
+  }
+}
+
+// --- Intro --------------------------------------------------------------------
+
+.intro {
+  margin: 24px 0 32px;
+  animation: rise 0.7s var(--ease-out) both;
+}
+
+.eyebrow {
+  margin: 0 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.greeting {
+  margin: 0;
+  font-size: clamp(30px, 8.5vw, 48px);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.lede {
+  margin: 14px 0 0;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+// --- Files --------------------------------------------------------------------
+
+.files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 20px;
+
+  @media (min-width: 640px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.file-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  // Copper edge: a gradient border drawn behind a padding-box fill.
+  border: 1.5px solid transparent;
+  border-radius: 20px;
+  background:
+    linear-gradient(rgba(26, 18, 11, 0.92), rgba(26, 18, 11, 0.92)) padding-box,
+    linear-gradient(140deg, var(--copper-light), var(--copper-dark) 45%, var(--copper) 100%) border-box;
+  box-shadow: 0 14px 36px -18px rgba(0, 0, 0, 0.8);
+  animation: rise 0.7s var(--ease-out) 0.12s both;
+}
+
+.preview {
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  background: #0e0905;
+}
+
+.file-icon {
+  align-self: center;
+  width: 56px;
+  height: 56px;
+  margin: 32px 0 8px;
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.details {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 0;
+
+  p {
+    margin: 0;
+  }
+
+  .name {
+    min-width: 0;
+    font-size: 15px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .size {
+    flex: none;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px 18px;
+}
+
+.action {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 52px; // comfortable thumb target
+  padding: 0 20px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: none;
+  border: 1px solid var(--line-strong);
+  color: var(--text);
+  background: var(--surface-raised);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.2s var(--ease-out),
+    background-color 0.2s var(--ease-out);
+
+  &.primary {
+    border-color: rgba(246, 211, 160, 0.6);
+    background: var(--metal);
+    color: var(--on-copper);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 240, 215, 0.55),
+      0 6px 16px -8px rgba(214, 154, 94, 0.6);
+  }
+
+  &.primary:hover {
+    filter: brightness(1.06);
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: progress;
+  }
+}
+
+.share-status {
+  margin: -6px 18px 18px;
+  font-size: 14px;
+  color: var(--muted);
+
+  &.error {
+    color: var(--danger);
+  }
+}
+
+// --- Pending, loading and not-found: centred in the viewport. ------------------
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  min-height: 60vh;
+}
+
+.message {
+  margin: 0;
+  max-width: 22ch;
+  text-align: center;
+  font-size: clamp(22px, 6vw, 28px);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--line-strong);
+  border-top-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .intro,
+  .file-card {
+    animation: none;
+  }
+
+  .spinner {
+    animation-duration: 3s;
+  }
+
+}
