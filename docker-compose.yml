@@ -65,7 +65,9 @@ services:
       - mongo-data:/data/db
 
   minio:
-    image: minio/minio:latest
+    # The official minio/minio image is no longer published; pgsty/minio is the
+    # community-maintained fork (same program and data format). MINIO_IMAGE overrides it.
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z}
     restart: unless-stopped
     security_opt: ["apparmor=unconfined"]
     command: ["server", "/data"]

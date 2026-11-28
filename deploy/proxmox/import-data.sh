@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Restores a tar file from export-data.sh into this server's STA volumes.
-# Run in /opt/sta of the NEW server, before the stack has been used:
+# Run in /root/workspace/sta-photo-booth of the NEW server, before the stack has been used:
 #   deploy/proxmox/import-data.sh sta-data-YYYYmmdd-HHMM.tar [compose-project]
 #
 # The volumes are REPLACED with the backup's content. The backup's .env is installed only
-# if /opt/sta/.env doesn't exist yet (otherwise it is saved as .env.imported).
+# if /root/workspace/sta-photo-booth/.env doesn't exist yet (otherwise it is saved as .env.imported).
 set -euo pipefail
 
 IN=${1:?usage: import-data.sh <backup.tar> [compose-project]}

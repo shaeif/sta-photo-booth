@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds a Proxmox LXC template with STA ready to start: Ubuntu 24.04, Docker, the repo in
-# /opt/sta and the images already built. Holds no secrets, data or certificates.
+# /root/workspace/sta-photo-booth and the images already built. Holds no secrets, data or certificates.
 #
 # Run on the Proxmox host as root:
 #   curl -fsSLO https://raw.githubusercontent.com/shaeif/sta-photo-booth/sta-photo-booth/deploy/proxmox/create-template.sh
@@ -47,7 +47,7 @@ pct create "$CTID" "$TEMPLATE_STORAGE:vztmpl/$OS_TEMPLATE" \
   --rootfs "$STORAGE:$DISK_GB" \
   --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp" \
   --onboot 1 \
-  --description "STA photo booth (template). Next steps: /opt/sta/deploy/proxmox/README.md"
+  --description "STA photo booth (template). Next steps: /root/workspace/sta-photo-booth/deploy/proxmox/README.md"
 pct start "$CTID"
 
 echo "==> Waiting for network"
@@ -59,8 +59,9 @@ pct exec "$CTID" -- getent hosts github.com >/dev/null || die "CT $CTID has no i
 
 echo "==> Provisioning (Docker, repo, image build: takes a few minutes)"
 pct exec "$CTID" -- bash -c 'apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git ca-certificates >/dev/null'
-pct exec "$CTID" -- git clone -q -b "$BRANCH" "$REPO" /opt/sta
-pct exec "$CTID" -- bash /opt/sta/deploy/proxmox/provision.sh
+pct exec "$CTID" -- mkdir -p /root/workspace
+pct exec "$CTID" -- git clone -q -b "$BRANCH" "$REPO" /root/workspace/sta-photo-booth
+pct exec "$CTID" -- bash /root/workspace/sta-photo-booth/deploy/proxmox/provision.sh
 
 echo "==> Sealing (so every clone gets its own identity)"
 pct exec "$CTID" -- bash -c '
@@ -97,7 +98,7 @@ New STA server from it (pick a free ID and an address):
   pct clone $CTID 120 --hostname sta --full 1
   pct set 120 --net0 name=eth0,bridge=$BRIDGE,ip=192.168.10.95/24,gw=192.168.10.1
   pct start 120
-Then follow /opt/sta/deploy/proxmox/README.md ("After cloning").
+Then follow /root/workspace/sta-photo-booth/deploy/proxmox/README.md ("After cloning").
 code-server: http://<new IP>:8443, password in /root/.config/code-server/config.yaml
   (pct exec 120 -- grep password /root/.config/code-server/config.yaml)
 EOF

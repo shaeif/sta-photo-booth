@@ -4,10 +4,10 @@ These scripts cover only the STA stack, not anything else on the old server.
 
 | Script | Runs on | What it does |
 |---|---|---|
-| `create-template.sh` | Proxmox host | Builds an LXC template: Ubuntu 24.04, Docker, repo in `/opt/sta`, images built. No secrets or data. |
+| `create-template.sh` | Proxmox host | Builds an LXC template: Ubuntu 24.04, Docker, repo in `/root/workspace/sta-photo-booth`, images built. No secrets or data. |
 | `provision.sh` | inside the CT (called by the above) | Installs Docker and code-server, builds the images. Also works on a plain Ubuntu 24.04 VM. |
 | `export-data.sh` | old server, repo root | Packs MongoDB, MinIO (visitors' files), Caddy certificates and `.env` into one tar. |
-| `import-data.sh` | new CT, `/opt/sta` | Restores that tar into the new stack's volumes. |
+| `import-data.sh` | new CT, `/root/workspace/sta-photo-booth` | Restores that tar into the new stack's volumes. |
 
 Template defaults: unprivileged, `nesting=1,keyctl=1` (needed for Docker), 2 cores,
 4 GB RAM, 32 GB disk, DHCP on `vmbr0`, start on boot. Override them with the variables
@@ -35,7 +35,7 @@ volumes are copied:
 
 ```sh
 deploy/proxmox/export-data.sh sta-dev          # project name used on the dev server
-scp sta-data-*.tar root@192.168.10.95:/opt/sta/
+scp sta-data-*.tar root@192.168.10.95:/root/workspace/sta-photo-booth/
 ```
 
 The tar contains `.env`, so it has passwords in it. Delete it from both machines afterwards.
@@ -44,7 +44,7 @@ The tar contains `.env`, so it has passwords in it. Delete it from both machines
 
 ```sh
 pct enter 120
-cd /opt/sta
+cd /root/workspace/sta-photo-booth
 deploy/proxmox/import-data.sh sta-data-*.tar
 ```
 
@@ -76,7 +76,7 @@ docker compose -p sta ps
 ## code-server (editing in the browser)
 
 `provision.sh` also installs [code-server](https://github.com/coder/code-server), opened
-on `/opt/sta`. To skip it, use `CODE_SERVER=0`; to change the port, use `CODE_SERVER_PORT`.
+on `/root/workspace` (the folder holding the repo). To skip it, use `CODE_SERVER=0`; to change the port, use `CODE_SERVER_PORT`.
 
 - **URL:** `http://<server IP>:8443`
 - **Password:** `grep password /root/.config/code-server/config.yaml`. Each server has its
@@ -89,5 +89,5 @@ It has full root access, so keep it on the LAN: never route it through the Cloud
 ## Updating the code later
 
 ```sh
-cd /opt/sta && git pull && docker compose -p sta up -d --build
+cd /root/workspace/sta-photo-booth && git pull && docker compose -p sta up -d --build
 ```
