@@ -21,8 +21,8 @@ pub struct Config {
     /// `MAX_SESSION_BYTES` (default 2 GiB), `MAX_SESSION_FILES` (default 50)
     pub max_session_bytes: u64,
     pub max_session_files: u32,
-    /// `RETENTION_DAYS` (default 30)
-    pub retention_days: u32,
+    /// `RETENTION_HOURS` (default 72)
+    pub retention_hours: u32,
 }
 
 impl Config {
@@ -38,7 +38,7 @@ impl Config {
             s3_bucket: optional("S3_BUCKET", "sta-files"),
             max_session_bytes: parse("MAX_SESSION_BYTES", "2147483648")?,
             max_session_files: parse("MAX_SESSION_FILES", "50")?,
-            retention_days: parse("RETENTION_DAYS", "30")?,
+            retention_hours: parse("RETENTION_HOURS", "72")?,
         })
     }
 }

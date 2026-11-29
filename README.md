@@ -70,13 +70,19 @@ until the files appear. Unknown, expired, malformed and cancelled UUIDs get one
 identical 404 on both public routes (`hidden()` in `backend/src/public.rs`), and the page
 shows "This link has expired or doesn't exist".
 
-**Retention:** visitor data is deleted automatically after `RETENTION_DAYS` (default 30).
-At every startup the backend ensures the MinIO bucket exists, a MongoDB TTL index on
-`sessions.createdAt` (`createdAt_ttl`) and a bucket lifecycle rule (`sta-retention`, whole
-bucket) expiring objects after that many days. This is idempotent; changing
-`RETENTION_DAYS` and restarting the backend updates the existing index and rule in place.
-Expiry is not instant: MongoDB's TTL monitor runs about once a minute and MinIO's scanner
-applies lifecycle rules in the background.
+**Retention:** visitor data is deleted automatically `RETENTION_HOURS` (default 72) after
+each upload. Every session stores an `expiresAt`: `createdAt + RETENTION_HOURS` on
+registration (so a render that never arrives is cleaned up), reset to
+`readyAt + RETENTION_HOURS` by TouchDesigner's upload. At every startup the backend ensures
+the MinIO bucket exists, a MongoDB TTL index on `sessions.expiresAt` (`expiresAt_ttl`,
+`expireAfterSeconds: 0`; the older `createdAt_ttl` index is dropped and older sessions get
+an `expiresAt`), and a bucket lifecycle rule (`sta-retention`, whole bucket) expiring objects
+that many hours after upload, rounded up to whole days (72 h = 3 days). This is idempotent.
+A changed `RETENTION_HOURS` applies to sessions registered or uploaded after the restart.
+Deletion is not instant (MongoDB's TTL monitor runs about once a minute, MinIO's scanner in
+the background), so the public routes hide a session the moment its `expiresAt` passes.
+The download page shows a small live "Deleted in 71h 59m 58s" countdown from `expiresAt`
+and switches to the expired message when it reaches zero.
 
 ## Access rules and production
 

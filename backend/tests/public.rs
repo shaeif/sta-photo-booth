@@ -82,8 +82,11 @@ async fn a_ready_session_lists_the_visitors_name_and_files() {
 
     let res = get(&app, &format!("/public/sessions/{UUID}")).await;
     assert_eq!(res.status(), 200);
+    let mut body = res.json::<Value>().await.unwrap();
+    // The expiry countdown is covered in tests/retention.rs.
+    assert!(body.as_object_mut().unwrap().remove("expiresAt").is_some());
     assert_eq!(
-        res.json::<Value>().await.unwrap(),
+        body,
         json!({
             "fullName": "Sara Ahmed",
             "status": "ready",

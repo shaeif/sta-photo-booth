@@ -19,7 +19,7 @@ use mongodb::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{AppState, error::ApiError, full_name};
+use crate::{AppState, error::ApiError, full_name, retention};
 
 pub const COLLECTION: &str = "sessions";
 
@@ -57,6 +57,8 @@ pub struct Session {
     pub status: SessionStatus,
     #[serde(default)]
     pub files: Vec<StoredFile>,
+    /// When MongoDB deletes this session (see `retention`).
+    pub expires_at: DateTime,
 }
 
 /// One uploaded file, as recorded in the session's `files` and as shown in API
@@ -123,6 +125,7 @@ pub async fn register(
     let full_name =
         full_name::parse(&req.full_name).ok_or(ApiError::BadRequest("invalid fullName"))?;
 
+    let now = DateTime::now();
     let inserted = collection(&state)
         .clone_with_type::<Document>()
         .insert_one(doc! {
@@ -130,7 +133,8 @@ pub async fn register(
             "fullName": &full_name,
             "status": SessionStatus::Pending.as_str(),
             "files": [],
-            "createdAt": DateTime::now(),
+            "createdAt": now,
+            "expiresAt": retention::expires_at(now, state.retention_hours),
         })
         .await;
     match inserted {

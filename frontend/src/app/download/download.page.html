@@ -6,6 +6,9 @@
       <p class="eyebrow">Your files</p>
       <h1 class="greeting">Hi {{ v.session.fullName }}, here are your files</h1>
       <p class="lede">Save them to your phone to keep them.</p>
+      @if (timeLeft(); as left) {
+      <p class="expiry" role="timer">Deleted in {{ left }}</p>
+      }
     </header>
     <ul class="files">
       @for (card of cards(); track card.file.name) {

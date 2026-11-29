@@ -26,6 +26,7 @@ pub(crate) struct AppState {
     pub bucket: String,
     pub max_session_bytes: u64,
     pub max_session_files: u32,
+    pub retention_hours: u32,
     pub upload_locks: std::sync::Arc<upload::UploadLocks>,
 }
 
@@ -38,7 +39,7 @@ pub async fn build_app(config: Config) -> Result<Router> {
 
     let s3 = storage::client(&config);
     storage::ensure_bucket(&s3, &config.s3_bucket).await?;
-    retention::ensure(&db, &s3, &config.s3_bucket, config.retention_days).await?;
+    retention::ensure(&db, &s3, &config.s3_bucket, config.retention_hours).await?;
 
     let state = AppState {
         db,
@@ -46,6 +47,7 @@ pub async fn build_app(config: Config) -> Result<Router> {
         bucket: config.s3_bucket.clone(),
         max_session_bytes: config.max_session_bytes,
         max_session_files: config.max_session_files,
+        retention_hours: config.retention_hours,
         upload_locks: Default::default(),
     };
 
