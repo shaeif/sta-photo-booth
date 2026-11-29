@@ -169,7 +169,7 @@ This is for test phones only; visitors need a real domain (Let's Encrypt).
 | Kiosk stuck on page 1 after Continue | TouchDesigner isn't replying `202` promptly; it must answer before rendering. |
 | Page 2 / download page spins forever | TouchDesigner never uploaded, or the upload failed. Check its logs, the request viewer, and `docker compose -p sta-dev logs backend`. |
 | Upload gets `405` | Sent to the web port (18080/18443) from an address not in `CADDY_UPLOAD_IP`. Use the backend port, or add that network. |
-| Upload gets `404` | Wrong UUID (not the one from `/render`), or the session was never registered or is older than 30 days. |
+| Upload gets `404` | Wrong UUID (not the one from `/render`), or the session was never registered or has expired (72 hours after its upload, or after registration if nothing was uploaded). |
 | Upload gets `409` | Session already `ready` or cancelled by the operator. Log it; don't retry. |
 | Upload gets `413` | More than `MAX_SESSION_FILES` files or `MAX_SESSION_BYTES` in total (defaults: 50 files, 2 GB). |
 | Upload or health check times out from the TouchDesigner machine | `BACKEND_PUBLISH_ADDR` is still `127.0.0.1`, a firewall blocks the port, or the two networks aren't routed to each other. |

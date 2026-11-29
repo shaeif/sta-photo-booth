@@ -54,7 +54,7 @@ impl TestApp {
             s3_bucket: "sta-test".into(),
             max_session_bytes: 2 * 1024 * 1024 * 1024,
             max_session_files: 50,
-            retention_days: 30,
+            retention_hours: 72,
         };
 
         let mut app = TestApp {

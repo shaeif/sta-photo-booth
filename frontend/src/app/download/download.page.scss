@@ -16,15 +16,7 @@
   --copper-dark: #8f5a2a;
   --accent: var(--copper); // focus, icons
   --on-copper: #1c1209; // button text on the metallic fill
-  --metal: linear-gradient(
-    100deg,
-    #a9692f 0%,
-    #e7b071 22%,
-    #f6d3a0 38%,
-    #d39a5e 58%,
-    #b07338 80%,
-    #e2a868 100%
-  );
+  --metal: linear-gradient(100deg, #a9692f 0%, #e7b071 22%, #f6d3a0 38%, #d39a5e 58%, #b07338 80%, #e2a868 100%);
   --danger: #ff9a8a;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 
@@ -34,7 +26,8 @@
 ion-content {
   // Copper arcs: soft rings sweeping in from the top-right and bottom-right corners,
   // over a warm glow, on near-black brown.
-  --background: radial-gradient(
+  --background:
+    radial-gradient(
       circle at 115% -8%,
       transparent 34%,
       rgba(214, 154, 94, 0.32) 36%,
@@ -100,6 +93,16 @@ ion-content {
   font-size: 17px;
   line-height: 1.5;
   color: var(--muted);
+}
+
+/* Small live countdown to deletion; tabular digits keep it from jiggling each second. */
+.expiry {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
 
 @keyframes rise {
@@ -293,5 +296,4 @@ ion-content {
   .spinner {
     animation-duration: 3s;
   }
-
 }

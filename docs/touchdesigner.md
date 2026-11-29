@@ -66,7 +66,7 @@ request has been stored. Responses:
 |---|---|---|
 | 200 | Stored; the visitor can download the files | — |
 | 400 | Not `multipart/form-data`, malformed, or no file parts | Fix the request |
-| 404 | Unknown session (wrong UUID, or older than 30 days) | Log; don't retry |
+| 404 | Unknown session (wrong UUID, or expired: 72 hours after registration with no upload) | Log; don't retry |
 | 409 | Session is not waiting for files: it was cancelled by the operator, or already uploaded | Log; don't retry |
 | 413 | Too large: more than 2 GB of file data in total, or more than 50 files (both configurable) | Log; reduce output, then you may resend |
 | 5xx / network error | Nothing was kept; the session is still waiting | Retry the whole upload |

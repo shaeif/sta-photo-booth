@@ -7,6 +7,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 
 import { routes } from '../app.routes';
 
+import { formatTimeLeft } from './download.page';
 import { IS_ANDROID } from './platform';
 import { WEB_SHARE, type WebShare } from './web-share';
 
@@ -22,6 +23,7 @@ const READY = {
     { name: 'clip.mp4', contentType: 'video/mp4', size: 12_582_912 },
     { name: 'render data.tar.gz', contentType: 'application/gzip', size: 1_572_864 },
   ],
+  expiresAt: '2099-01-01T00:00:00Z',
 };
 
 describe('Page 3 — download page, ready', () => {
@@ -431,5 +433,79 @@ describe('Page 3 — download page, not ready', () => {
     await harness.navigateByUrl('/');
     await vi.advanceTimersByTimeAsync(60_000);
     http.expectNone(SESSION_URL);
+  });
+});
+
+describe('Page 3 — download page, deletion countdown', () => {
+  let harness: RouterTestingHarness;
+  let http: HttpTestingController;
+  const NOW = Date.parse('2026-11-29T06:00:00Z');
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter(routes, withComponentInputBinding())],
+    });
+    http = TestBed.inject(HttpTestingController);
+    harness = await RouterTestingHarness.create(`/s/${UUID}`);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  const text = () => (harness.routeNativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+  const expiry = () => (harness.routeNativeElement as HTMLElement).querySelector('.expiry');
+
+  function ready(msLeft: number): void {
+    http
+      .expectOne({ method: 'GET', url: SESSION_URL })
+      .flush({ ...READY, expiresAt: new Date(NOW + msLeft).toISOString() });
+    harness.detectChanges();
+  }
+
+  it('shows a small line counting down to deletion, every second', async () => {
+    ready(72 * 3_600_000);
+
+    expect(expiry()!.textContent!.trim()).toBe('Deleted in 72h 00m 00s');
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    harness.detectChanges();
+    expect(expiry()!.textContent!.trim()).toBe('Deleted in 71h 59m 59s');
+
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    harness.detectChanges();
+    expect(expiry()!.textContent!.trim()).toBe('Deleted in 70h 59m 59s');
+  });
+
+  it('switches to the expired message when the countdown reaches zero', async () => {
+    ready(2_000);
+    expect(text()).toContain('Deleted in 2s');
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    harness.detectChanges();
+
+    expect(expiry()).toBeNull();
+    expect(text()).toContain("This link has expired or doesn't exist");
+    expect(text()).not.toContain('Hi Sara Ahmed');
+  });
+
+  it('shows the expired message straight away for a session already past its time', () => {
+    ready(-1);
+
+    expect(text()).toContain("This link has expired or doesn't exist");
+  });
+});
+
+describe('formatTimeLeft', () => {
+  it('drops leading zero units and pads the rest', () => {
+    expect(formatTimeLeft(72 * 3_600_000)).toBe('72h 00m 00s');
+    expect(formatTimeLeft(3_600_000 + 61_000)).toBe('1h 01m 01s');
+    expect(formatTimeLeft(245_000)).toBe('4m 05s');
+    expect(formatTimeLeft(9_000)).toBe('9s');
+    expect(formatTimeLeft(1)).toBe('1s');
+    expect(formatTimeLeft(-5_000)).toBe('0s');
   });
 });

@@ -32,6 +32,7 @@ use crate::{
     AppState,
     error::ApiError,
     file_names::{self, UniqueNames},
+    retention,
     sessions::{self, SessionStatus, StoredFile},
     storage,
 };
@@ -200,12 +201,15 @@ async fn store_and_mark_ready(
         ApiError::Internal
     })?;
     // Conditional on `pending`, so a session cancelled mid-upload never becomes ready.
+    let ready_at = DateTime::now();
     let updated = sessions::collection(state)
         .update_one(
             doc! { "uuid": uuid, "status": SessionStatus::Pending.as_str() },
             doc! { "$set": {
                 "status": SessionStatus::Ready.as_str(),
-                "readyAt": DateTime::now(),
+                "readyAt": ready_at,
+                // Visitor data is kept RETENTION_HOURS from the upload.
+                "expiresAt": retention::expires_at(ready_at, state.retention_hours),
                 "files": stored,
             } },
         )

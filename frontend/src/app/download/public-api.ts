@@ -13,6 +13,8 @@ export interface ReadySession {
   fullName: string;
   status: 'ready';
   files: PublicFile[];
+  /** When the files are deleted (RFC 3339, UTC): 72 hours after the upload by default. */
+  expiresAt: string;
 }
 
 /** `GET /public/sessions/{uuid}` while files are being created: no name, no files. */

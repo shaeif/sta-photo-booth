@@ -21,8 +21,9 @@ use crate::{
 };
 
 /// Body of `GET /public/sessions/{uuid}`: `{status: "pending"}` or
-/// `{status: "ready", fullName, files}`. A pending session's name and files
-/// are never revealed.
+/// `{status: "ready", fullName, files, expiresAt}`. A pending session's name
+/// and files are never revealed. `expiresAt` is an RFC 3339 UTC timestamp
+/// (`RETENTION_HOURS` after the upload), for the download page's countdown.
 #[derive(Serialize)]
 #[serde(tag = "status", rename_all = "lowercase")]
 pub enum PublicSession {
@@ -31,6 +32,8 @@ pub enum PublicSession {
         #[serde(rename = "fullName")]
         full_name: String,
         files: Vec<StoredFile>,
+        #[serde(rename = "expiresAt")]
+        expires_at: String,
     },
 }
 
@@ -42,6 +45,10 @@ pub async fn session(
     Ok(Json(match find_visible(&state, &raw_uuid).await? {
         Visible::Pending => PublicSession::Pending,
         Visible::Ready(session) => PublicSession::Ready {
+            expires_at: session
+                .expires_at
+                .try_to_rfc3339_string()
+                .map_err(|_| ApiError::Internal)?,
             full_name: session.full_name,
             files: session.files,
         },
@@ -197,7 +204,8 @@ enum Visible {
 }
 
 /// Looks up a session the public may see. Every other session (unknown,
-/// expired, malformed UUID, or `cancelled`) is
+/// expired — including past `expiresAt` but not yet removed by MongoDB's
+/// TTL monitor — malformed UUID, or `cancelled`) is
 /// [`hidden`], so the public routes never reveal which UUIDs exist.
 async fn find_visible(state: &AppState, raw_uuid: &str) -> Result<Visible, ApiError> {
     let session = sessions::find(state, raw_uuid)
@@ -206,6 +214,9 @@ async fn find_visible(state: &AppState, raw_uuid: &str) -> Result<Visible, ApiEr
             ApiError::NotFound(_) => hidden(),
             other => other,
         })?;
+    if mongodb::bson::DateTime::now() >= session.expires_at {
+        return Err(hidden());
+    }
     match session.status {
         SessionStatus::Pending => Ok(Visible::Pending),
         SessionStatus::Ready => Ok(Visible::Ready(session)),

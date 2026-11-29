@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, type OnInit, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { IonContent } from '@ionic/angular';
-import { catchError, firstValueFrom, map, of, repeat, retry, takeWhile, throwError } from 'rxjs';
+import { catchError, firstValueFrom, interval, map, of, repeat, retry, takeWhile, throwError } from 'rxjs';
 
 import { type Preview, formatSize, previewFor } from './file-kind';
 import { IS_ANDROID } from './platform';
@@ -20,6 +20,21 @@ export type DownloadView =
 
 /** How often a pending session is fetched again. */
 export const RECHECK_MS = 5_000;
+
+/** How often the "deleted in" countdown ticks. */
+export const COUNTDOWN_TICK_MS = 1_000;
+
+/** Time left as `71h 59m 58s`, dropping leading zero units (`4m 05s`, `9s`). */
+export function formatTimeLeft(ms: number): string {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (h > 0) return `${h}h ${pad(m)}m ${pad(s)}s`;
+  if (m > 0) return `${m}m ${pad(s)}s`;
+  return `${s}s`;
+}
 
 /** Everything one file card needs. */
 export interface FileCard {
@@ -66,6 +81,23 @@ export class DownloadPage implements OnInit {
   readonly uuid = input.required<string>();
 
   readonly view = signal<DownloadView>({ kind: 'loading' });
+
+  /** The clock the countdown reads; updated every {@link COUNTDOWN_TICK_MS}. */
+  private readonly now = signal(Date.now());
+
+  /** Milliseconds until the files are deleted, or `null` when unknown. */
+  private readonly msLeft = computed<number | null>(() => {
+    const view = this.view();
+    if (view.kind !== 'ready') return null;
+    const expiresAt = Date.parse(view.session.expiresAt);
+    return Number.isNaN(expiresAt) ? null : expiresAt - this.now();
+  });
+
+  /** "71h 59m 58s" for the small countdown line, or `null` to hide it. */
+  readonly timeLeft = computed(() => {
+    const ms = this.msLeft();
+    return ms === null ? null : formatTimeLeft(ms);
+  });
 
   readonly cards = computed<FileCard[]>(() => {
     const view = this.view();
@@ -130,7 +162,29 @@ export class DownloadPage implements OnInit {
         takeWhile((view) => view.kind === 'pending', true),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe((view) => this.view.set(view));
+      .subscribe((view) => {
+        this.view.set(view);
+        if (view.kind === 'ready') this.startCountdown();
+      });
+  }
+
+  /** Ticks the countdown; once it reaches zero the page shows the expired message. */
+  private startCountdown(): void {
+    this.now.set(Date.now());
+    if (this.expireIfDue()) return;
+    const ticks = interval(COUNTDOWN_TICK_MS)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.now.set(Date.now());
+        if (this.expireIfDue()) ticks.unsubscribe();
+      });
+  }
+
+  private expireIfDue(): boolean {
+    const ms = this.msLeft();
+    if (ms === null || ms > 0) return false;
+    this.view.set({ kind: 'not-found' });
+    return true;
   }
 
   /**
